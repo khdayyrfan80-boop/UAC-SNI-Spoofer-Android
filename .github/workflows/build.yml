@@ -11,6 +11,23 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Maven mirror
+        run: |
+          New-Item -ItemType Directory -Force "$HOME\.gradle\init.d" | Out-Null
+          @'
+          beforeSettings { s ->
+              def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+              s.pluginManagement.repositories {
+                  maven { url = mirror }
+                  google()
+                  gradlePluginPortal()
+              }
+              s.dependencyResolutionManagement.repositories {
+                  maven { url = mirror }
+                  google()
+              }
+          }
+          '@ | Set-Content "$HOME\.gradle\init.d\mirror.gradle"
       - name: NDK and Rust
         run: |
           & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" "ndk;26.3.11579264"
