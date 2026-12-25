@@ -108,6 +108,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
 class UacVpnService : VpnService() {
+    private var licenseJob: kotlinx.coroutines.Job? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lifecycleMutex = routeLifecycle.mutex
     private val generation = AtomicLong(0L)
@@ -580,6 +581,31 @@ class UacVpnService : VpnService() {
             ConnectionStateStore.markError()
             stopSelf()
             return
+        }
+
+        licenseJob?.cancel()
+        if (!activeEngine.isTor) {
+            val license = com.uacspoofer.mobile.license.LicenseManager
+            if (!license.isAllowed(this)) {
+                license.prompt.value = true
+                AppLogRepository.info(LogSource.SERVICE, "Engine locked: license required")
+                ConnectionStateStore.markError()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return
+            }
+            licenseJob = serviceScope.launch {
+                kotlinx.coroutines.delay(20_000)
+                while (true) {
+                    license.refresh(this@UacVpnService)
+                    if (!license.isAllowed(this@UacVpnService)) {
+                        license.prompt.value = true
+                        requestDisconnect()
+                        break
+                    }
+                    kotlinx.coroutines.delay(6 * 3_600_000L)
+                }
+            }
         }
 
         val token = generation.incrementAndGet()

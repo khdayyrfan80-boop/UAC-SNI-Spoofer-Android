@@ -49,6 +49,7 @@ internal class AppUpdateManager(context: Context) {
     private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
     suspend fun checkForUpdate(): UpdateCheckResult = withContext(Dispatchers.IO) {
+        return@withContext UpdateCheckResult.Current // own build: official updates disabled
         val connection = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
             connectTimeout = NETWORK_TIMEOUT_MS
             readTimeout = NETWORK_TIMEOUT_MS

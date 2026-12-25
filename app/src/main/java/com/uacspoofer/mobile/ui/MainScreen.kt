@@ -157,6 +157,12 @@ fun MainScreen(
     val sniMakerController = remember(context.applicationContext) { SniMakerController(context) }
     val routeSpeedTestController = remember(context.applicationContext) { RouteSpeedTestController.get(context) }
     val updateManager = remember(context.applicationContext) { AppUpdateManager(context.applicationContext) }
+    val license = com.uacspoofer.mobile.license.LicenseManager
+    if (license.prompt.value) {
+        com.uacspoofer.mobile.license.LicenseDialog(context, { license.prompt.value = false }) {
+            license.prompt.value = false
+        }
+    }
     var selectedDestination by rememberSaveable { mutableStateOf(DrawerDestination.HOME) }
     var themeEditorEnabled by remember { mutableStateOf(false) }
     var openThemeEditor by remember { mutableStateOf(false) }
