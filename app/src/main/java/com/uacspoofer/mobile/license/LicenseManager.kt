@@ -26,6 +26,8 @@ object LicenseManager {
     private const val GRACE = 72 * 3600_000L // max offline time
 
     val prompt = mutableStateOf(false)
+    val version = mutableStateOf(0) // bumps when the license changes
+    var pending: (() -> Unit)? = null // engine switch waiting for a code
 
     private fun prefs(c: Context) = c.getSharedPreferences("license", Context.MODE_PRIVATE)
     private fun deviceId(c: Context) =
@@ -98,15 +100,28 @@ object LicenseManager {
         return when (conn.responseCode) {
             200 -> {
                 val res = JSONObject(conn.inputStream.bufferedReader().readText())
+                version.value++
                 prefs(c).edit().putString("code", code)
                     .putString("data", res.getString("data"))
                     .putString("sig", res.getString("sig"))
                     .putLong("seen", System.currentTimeMillis()).apply()
+                version.value++
                 if (isAllowed(c)) null else "تاریخ و ساعت گوشی را بررسی کنید"
             }
             403 -> {
-                if (code == prefs(c).getString("code", null)) prefs(c).edit().clear().apply()
-                "کد نامعتبر، باطل یا منقضی شده است"
+                if (code == prefs(c).getString("code", null)) {
+                    prefs(c).edit().clear().apply()
+                    version.value++
+                }
+                val reason = runCatching {
+                    JSONObject(conn.errorStream.bufferedReader().readText()).getString("error")
+                }.getOrDefault("")
+                when (reason) {
+                    "used" -> "این لایسنس قبلاً استفاده شده است"
+                    "revoked" -> "این لایسنس باطل شده است"
+                    "expired" -> "مدت این لایسنس تمام شده است"
+                    else -> "کد اشتباه است"
+                }
             }
             else -> "خطای سرور"
         }
