@@ -20,7 +20,7 @@ internal class LanguageStore private constructor(context: Context) {
     }
 
     private fun read(): DrawerLanguage =
-        if (prefs.getString(KEY, DrawerLanguage.PERSIAN.name) == DrawerLanguage.ENGLISH.name) {
+        if (prefs.getString(KEY, DrawerLanguage.ENGLISH.name) == DrawerLanguage.ENGLISH.name) {
             DrawerLanguage.ENGLISH
         } else {
             DrawerLanguage.PERSIAN

@@ -586,7 +586,7 @@ class UacVpnService : VpnService() {
         licenseJob?.cancel()
         if (!activeEngine.isTor) {
             val license = com.uacspoofer.mobile.license.LicenseManager
-            if (!license.isAllowed(this)) {
+            if (!license.isAllowed(this, activeEngine)) {
                 license.prompt.value = true
                 AppLogRepository.info(LogSource.SERVICE, "Engine locked: license required")
                 ConnectionStateStore.markError()
@@ -598,7 +598,7 @@ class UacVpnService : VpnService() {
                 kotlinx.coroutines.delay(20_000)
                 while (true) {
                     license.refresh(this@UacVpnService)
-                    if (!license.isAllowed(this@UacVpnService)) {
+                    if (!license.isAllowed(this@UacVpnService, activeEngine)) {
                         license.prompt.value = true
                         requestDisconnect()
                         break

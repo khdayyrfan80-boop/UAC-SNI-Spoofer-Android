@@ -153,10 +153,10 @@ internal fun EngineSwitchRail(
     val activeIndex = visibleModes.indexOf(active).coerceAtLeast(0)
     val context = androidx.compose.ui.platform.LocalContext.current
     val licenseVersion = com.uacspoofer.mobile.license.LicenseManager.version.value
-    val unlocked = remember(licenseVersion, active) {
-        com.uacspoofer.mobile.license.LicenseManager.isAllowed(context)
+    val allowed = remember(licenseVersion, active) {
+        EngineMode.entries.filter { com.uacspoofer.mobile.license.LicenseManager.isAllowed(context, it) }.toSet()
     }
-    fun locked(mode: EngineMode) = !unlocked && !mode.isTor
+    fun locked(mode: EngineMode) = mode !in allowed
     fun extra(mode: EngineMode): Dp = if (locked(mode)) 26.dp else 0.dp
     var above = 0.dp
     visibleModes.take(activeIndex).forEach { above += small + extra(it) + gap }

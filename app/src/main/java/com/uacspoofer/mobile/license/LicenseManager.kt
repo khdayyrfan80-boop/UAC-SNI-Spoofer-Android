@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.license
 import android.content.Context
+import com.uacspoofer.mobile.engine.EngineMode
 import android.provider.Settings
 import android.util.Base64
 import androidx.compose.material3.*
@@ -33,7 +34,35 @@ object LicenseManager {
     private fun deviceId(c: Context) =
         Settings.Secure.getString(c.contentResolver, Settings.Secure.ANDROID_ID)
 
-    fun isAllowed(c: Context): Boolean {
+    private fun key(engine: EngineMode) = when (engine) {
+        EngineMode.XRAY_CF -> "xray"
+        EngineMode.UAC_POW -> "pow"
+        EngineMode.UAC_DIRECT -> "direct"
+        EngineMode.TOR_WEBTUNNEL -> "tor"
+    }
+
+    private fun fields(c: Context) = prefs(c).getString("data", null)?.split("|").orEmpty()
+
+    private fun engines(c: Context) = fields(c).getOrNull(3)?.split(",") ?: listOf("xray", "pow", "direct")
+
+    /** Text for the home screen, or null without a valid license. */
+    fun status(c: Context): String? {
+        if (!isAllowed(c)) return null
+        val expires = fields(c).getOrNull(1)?.toLongOrNull() ?: return null
+        val left = expires - System.currentTimeMillis()
+        val time = if (left > 3000L * 86_400_000L) "Unlimited" else "${(left + 86_399_999L) / 86_400_000L} days left"
+        val names = mapOf("xray" to "Xray", "pow" to "PoW", "direct" to "Direct")
+        val list = engines(c).mapNotNull { names[it] }
+        val which = if (list.size == 3) "All engines" else list.joinToString(" + ").ifEmpty { "Tor only" }
+        return "$which · $time"
+    }
+
+    /** engine == null: is there any valid license. Tor is always free. */
+    fun isAllowed(c: Context, engine: EngineMode? = null): Boolean {
+        if (engine != null) {
+            if (engine.isTor) return true
+            return isAllowed(c) && key(engine) in engines(c)
+        }
         val p = prefs(c)
         val data = p.getString("data", null) ?: return false
         val sig = p.getString("sig", null) ?: return false
@@ -53,7 +82,7 @@ object LicenseManager {
             update(data.toByteArray())
             verify(toDer(Base64.decode(sig, Base64.DEFAULT)))
         }
-        val (device, expires, issued) = data.split("|")
+        val (device, expires, issued) = data.split("|") // 4th field: engines
         ok && device == deviceId(c) && now < expires.toLong() && now - issued.toLong() < GRACE
     } catch (e: Exception) {
         false
@@ -83,10 +112,10 @@ object LicenseManager {
             } catch (e: IOException) {
                 continue
             } catch (e: Exception) {
-                return@withContext "خطای سرور"
+                return@withContext "Server error"
             }
         }
-        "اتصال به سرور برقرار نشد. با موتور Tor وصل شوید و دوباره بزنید."
+        "Cannot reach the server. Connect with Tor and try again."
     }
 
     private fun request(c: Context, code: String, proxy: Proxy): String? {
@@ -106,7 +135,7 @@ object LicenseManager {
                     .putString("sig", res.getString("sig"))
                     .putLong("seen", System.currentTimeMillis()).apply()
                 version.value++
-                if (isAllowed(c)) null else "تاریخ و ساعت گوشی را بررسی کنید"
+                if (isAllowed(c)) null else "Check your phone date and time"
             }
             403 -> {
                 if (code == prefs(c).getString("code", null)) {
@@ -117,13 +146,13 @@ object LicenseManager {
                     JSONObject(conn.errorStream.bufferedReader().readText()).getString("error")
                 }.getOrDefault("")
                 when (reason) {
-                    "used" -> "این لایسنس قبلاً استفاده شده است"
-                    "revoked" -> "این لایسنس باطل شده است"
-                    "expired" -> "مدت این لایسنس تمام شده است"
-                    else -> "کد اشتباه است"
+                    "used" -> "This license has already been used"
+                    "revoked" -> "This license has been revoked"
+                    "expired" -> "This license has expired"
+                    else -> "Wrong code"
                 }
             }
-            else -> "خطای سرور"
+            else -> "Server error"
         }
     }
 
@@ -136,11 +165,15 @@ object LicenseManager {
 @Composable
 fun LicenseDialog(context: Context, onDismiss: () -> Unit, onSuccess: () -> Unit) {
     var code by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
+    var error by remember {
+        mutableStateOf(
+            if (LicenseManager.isAllowed(context)) "This engine is not in your license. Enter a new code to change it." else ""
+        )
+    }
     val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("کد لایسنس") },
+        title = { Text("License code") },
         text = {
             Column {
                 OutlinedTextField(value = code, onValueChange = { code = it }, singleLine = true)
@@ -153,8 +186,8 @@ fun LicenseDialog(context: Context, onDismiss: () -> Unit, onSuccess: () -> Unit
                     val result = LicenseManager.activate(context, code.trim().uppercase())
                     if (result == null) onSuccess() else error = result
                 }
-            }) { Text("فعال‌سازی") }
+            }) { Text("Activate") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("لغو") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

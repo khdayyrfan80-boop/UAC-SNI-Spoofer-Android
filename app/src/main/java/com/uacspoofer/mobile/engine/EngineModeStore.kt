@@ -23,7 +23,7 @@ class EngineModeStore private constructor(context: Context) {
     private fun loadInitialMode(): EngineMode {
         val stored = EngineMode.fromStored(prefs.getString(KEY_MODE, null))
         val introApplied = prefs.getBoolean(EngineDirectIntro.FLAG_KEY, false)
-        val resolved = EngineDirectIntro.resolve(stored, introApplied)
+        val resolved = if (!introApplied) EngineMode.TOR_WEBTUNNEL else stored // first launch: free engine
         if (!introApplied || resolved != stored) {
             prefs.edit()
                 .putString(KEY_MODE, resolved.id)

@@ -158,6 +158,7 @@ fun MainScreen(
     val routeSpeedTestController = remember(context.applicationContext) { RouteSpeedTestController.get(context) }
     val updateManager = remember(context.applicationContext) { AppUpdateManager(context.applicationContext) }
     val license = com.uacspoofer.mobile.license.LicenseManager
+    androidx.compose.runtime.LaunchedEffect(Unit) { license.refresh(context) }
     if (license.prompt.value) {
         com.uacspoofer.mobile.license.LicenseDialog(context, {
             license.pending = null
