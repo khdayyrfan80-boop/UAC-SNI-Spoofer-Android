@@ -258,11 +258,22 @@ internal fun HomeHeader(
             compact = compact,
             enabled = pendingEngine == null,
             onSelect = { target ->
-                if (pendingEngine != null || target == engineStore.snapshot()) return@EngineSwitchRail
-                if (canChangeEngineMode(ConnectionStateStore.state.value)) {
-                    engineStore.setMode(target)
+                if (pendingEngine != null) return@EngineSwitchRail
+                val switchEngine: () -> Unit = {
+                    if (target != engineStore.snapshot()) {
+                        if (canChangeEngineMode(ConnectionStateStore.state.value)) {
+                            engineStore.setMode(target)
+                        } else {
+                            pendingEngine = target
+                        }
+                    }
+                }
+                val license = com.uacspoofer.mobile.license.LicenseManager
+                if (!target.isTor && !license.isAllowed(context)) {
+                    license.pending = switchEngine
+                    license.prompt.value = true
                 } else {
-                    pendingEngine = target
+                    switchEngine()
                 }
             },
             modifier = Modifier

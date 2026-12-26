@@ -159,7 +159,12 @@ fun MainScreen(
     val updateManager = remember(context.applicationContext) { AppUpdateManager(context.applicationContext) }
     val license = com.uacspoofer.mobile.license.LicenseManager
     if (license.prompt.value) {
-        com.uacspoofer.mobile.license.LicenseDialog(context, { license.prompt.value = false }) {
+        com.uacspoofer.mobile.license.LicenseDialog(context, {
+            license.pending = null
+            license.prompt.value = false
+        }) {
+            license.pending?.invoke()
+            license.pending = null
             license.prompt.value = false
         }
     }

@@ -7,6 +7,7 @@
 
 package com.uacspoofer.mobile.ui
 
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
@@ -150,8 +151,17 @@ internal fun EngineSwitchRail(
     val gap = tuned?.railGap?.dp ?: 4.dp
     val pad = tuned?.railPad?.dp ?: 4.dp
     val activeIndex = visibleModes.indexOf(active).coerceAtLeast(0)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val licenseVersion = com.uacspoofer.mobile.license.LicenseManager.version.value
+    val unlocked = remember(licenseVersion, active) {
+        com.uacspoofer.mobile.license.LicenseManager.isAllowed(context)
+    }
+    fun locked(mode: EngineMode) = !unlocked && !mode.isTor
+    fun extra(mode: EngineMode): Dp = if (locked(mode)) 26.dp else 0.dp
+    var above = 0.dp
+    visibleModes.take(activeIndex).forEach { above += small + extra(it) + gap }
     val spring = spring<Dp>(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
-    val indicatorY by animateDpAsState((small + gap) * activeIndex, spring, label = "engine-indicator-y")
+    val indicatorY by animateDpAsState(above, spring, label = "engine-indicator-y")
     val accent by animateColorAsState(
         tuned?.railSelected ?: active.identityAccent(),
         tween(320),
@@ -178,7 +188,7 @@ internal fun EngineSwitchRail(
         Box(
             modifier = Modifier
                 .offset(y = indicatorY)
-                .size(width - pad * 2, big)
+                .size(width - pad * 2, big + extra(active))
                 .drawBehind {
                     drawRoundRect(
                         brush = Brush.radialGradient(
@@ -189,7 +199,7 @@ internal fun EngineSwitchRail(
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width / 2f),
                     )
                 }
-                .clip(RoundedCornerShape(percent = 50))
+                .clip(RoundedCornerShape(18.dp))
                 .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.12f))))
                 .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(percent = 50)),
         )
@@ -201,7 +211,8 @@ internal fun EngineSwitchRail(
                     spinning = pending == mode,
                     enabled = enabled,
                     width = width - pad * 2,
-                    height = if (active == mode) big else small,
+                    height = (if (active == mode) big else small) + extra(mode),
+                    locked = locked(mode),
                     onClick = { onSelect(mode) },
                 )
             }
@@ -217,6 +228,7 @@ private fun EngineSwitchItem(
     enabled: Boolean,
     width: Dp,
     height: Dp,
+    locked: Boolean,
     onClick: () -> Unit,
 ) {
     val identity = mode.identityAccent()
@@ -251,7 +263,7 @@ private fun EngineSwitchItem(
         modifier = Modifier
             .size(width, h)
             .then(if (scaling) Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value } else Modifier)
-            .clip(RoundedCornerShape(percent = 50))
+            .clip(RoundedCornerShape(18.dp))
             .trackHomeSlot(mode.toHomeRemoteSlot())
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Tab, onClick = onClick)
             .keyboardFocusRing()
@@ -296,6 +308,21 @@ private fun EngineSwitchItem(
                 },
                 maxLines = 1,
                 modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        if (locked) {
+            Icon(
+                imageVector = androidx.compose.material.icons.Icons.Rounded.Lock,
+                contentDescription = "Locked",
+                tint = Color(0xFFFFC857),
+                modifier = Modifier.size(10.dp),
+            )
+            androidx.compose.material3.Text(
+                text = "ByPass\nNeeded",
+                color = Color(0xFFFFC857),
+                fontSize = 7.sp,
+                lineHeight = 8.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
     }
