@@ -26,7 +26,9 @@ internal object PhoneImportLan {
             .filter { (_, ip) -> isReachableLanIpv4(ip) }
             .filter { (name, _) -> !isTunnelInterface(name) }
             .toList()
-        return usable.firstOrNull { (name, _) -> name.startsWith("wlan") || name.startsWith("wlp") }?.second
+        // the phone's own hotspot comes first
+        return usable.firstOrNull { (name, _) -> name.startsWith("ap") || name.startsWith("swlan") || name.contains("softap") }?.second
+            ?: usable.firstOrNull { (name, _) -> name.startsWith("wlan") || name.startsWith("wlp") }?.second
             ?: usable.firstOrNull { (name, _) -> name.startsWith("eth") || name.startsWith("en") }?.second
             ?: usable.firstOrNull { (name, _) -> name.startsWith("ap") || name.contains("softap") }?.second
             ?: usable.firstOrNull()?.second

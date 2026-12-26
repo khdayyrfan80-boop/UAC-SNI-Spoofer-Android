@@ -785,7 +785,7 @@ private fun LanShareSettingsRow(showDivider: Boolean) {
                                     .background(if (selected) UacColors.ConnectedGreen.copy(alpha = 0.12f) else Color.Transparent, RoundedCornerShape(10.dp))
                                     .border(1.dp, if (selected) UacColors.ConnectedGreen else UacColors.TextSecondary.copy(alpha = 0.3f), RoundedCornerShape(10.dp)),
                             ) {
-                                Text(if (mode == LanShareMode.PLAYSTATION_5) "PlayStation 5" else "SOCKS5",
+                                Text(if (mode == LanShareMode.PLAYSTATION_5) "HTTP / PAC" else "SOCKS5",
                                     color = if (selected) UacColors.TextPrimary else UacColors.TextSecondary, fontSize = 12.sp)
                             }
                         }
@@ -799,14 +799,10 @@ private fun LanShareSettingsRow(showDivider: Boolean) {
                         mode = settings.lanShareMode,
                     )
                     if (settings.lanShareMode == LanShareMode.PLAYSTATION_5) {
-                        Text(homeText(
-                            "On PS5, go to Settings, Network, Settings, then Set Up Internet Connection. Select your network and open Advanced Settings. Set Proxy Server to Use and enter the address and port separately.",
-                            "در PS5، از منوی Settings وارد Network شوید. در بخش Settings گزینهٔ Set Up Internet Connection را بزنید. شبکهٔ خود را انتخاب کنید و Advanced Settings را باز کنید. در Proxy Server گزینهٔ Use را بزنید و آدرس و پورت را جداگانه وارد کنید.",
-                        ), color = UacColors.TextSecondary, fontSize = 12.sp, lineHeight = 19.sp)
-                        Text(homeText(
-                            "HTTP/HTTPS proxy for compatible console services and downloads. UDP game traffic, voice chat and NAT are not tunneled by this mode.",
-                            "این پروکسی برای دانلودها و سرویس‌های سازگار کنسول است. ترافیک UDP بازی، گفت‌وگوی صوتی و NAT از آن عبور نمی‌کنند.",
-                        ), color = UacColors.TextSecondary, fontSize = 12.sp, lineHeight = 19.sp)
+                        Text(
+                            "Hotspot: turn on your hotspot and connect the other phone to it. Android: Wi-Fi settings > the network > Proxy > Auto-config, paste the PAC URL. iPhone: Wi-Fi > (i) > Configure Proxy > Automatic, paste it. PS5: use the IP and port as a manual proxy.",
+                            color = UacColors.TextSecondary, fontSize = 12.sp, lineHeight = 19.sp,
+                        )
                     }
                 }
             }
@@ -1277,6 +1273,17 @@ private fun LanShareEndpointPanel(
                 fontSize = 12.sp,
                 modifier = Modifier.weight(1f),
             )
+        }
+        if (ready && mode == LanShareMode.PLAYSTATION_5) {
+            val pacUrl = "http://$ip:$port/proxy.pac"
+            TextButton(onClick = {
+                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                    as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("PAC URL", pacUrl))
+                android.widget.Toast.makeText(context, "PAC URL copied", android.widget.Toast.LENGTH_SHORT).show()
+            }) {
+                Text("Copy PAC URL: $pacUrl", color = UacColors.ConnectedGreen, fontSize = 12.sp)
+            }
         }
     }
 }

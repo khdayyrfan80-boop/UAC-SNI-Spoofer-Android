@@ -85,6 +85,7 @@ internal class LanShareServer(
             client.soTimeout = HANDSHAKE_TIMEOUT_MS
             val input = BufferedInputStream(client.getInputStream())
             val output = client.getOutputStream()
+            if (mode == LanShareMode.PLAYSTATION_5 && servePac(client, input, output)) return
             val http = if (mode == LanShareMode.PLAYSTATION_5) LanHttpProtocol.read(input) else null
             val request = if (http != null) {
                 LanShareSocks.request(http.host, http.port)
@@ -137,6 +138,35 @@ internal class LanShareServer(
             runCatching { upstream?.close() }
             runCatching { client.close() }
         }
+    }
+
+    /** Answers GET /proxy.pac, pointing at the address the client used to reach us. */
+    private fun servePac(client: Socket, input: BufferedInputStream, output: OutputStream): Boolean {
+        val wanted = "GET /proxy.pac"
+        input.mark(wanted.length)
+        for (expected in wanted) {
+            if (input.read() != expected.code) {
+                input.reset()
+                return false
+            }
+        }
+        var tail = 0
+        var count = 0
+        while (tail != 0x0D0A0D0A && count++ < 8_192) {
+            val next = input.read()
+            if (next < 0) break
+            tail = (tail shl 8) or next
+        }
+        val proxy = "${client.localAddress.hostAddress}:$port"
+        val body = ("function FindProxyForURL(url, host) {\n" +
+            "  if (isPlainHostName(host) || shExpMatch(host, \"192.168.*\")) return \"DIRECT\";\n" +
+            "  return \"PROXY $proxy\";\n}\n").toByteArray(Charsets.US_ASCII)
+        output.write(("HTTP/1.1 200 OK\r\nContent-Type: application/x-ns-proxy-autoconfig\r\n" +
+            "Content-Length: ${body.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n")
+            .toByteArray(Charsets.US_ASCII))
+        output.write(body)
+        output.flush()
+        return true
     }
 
     private fun splice(client: Socket, upstream: Socket, input: InputStream, output: OutputStream,
