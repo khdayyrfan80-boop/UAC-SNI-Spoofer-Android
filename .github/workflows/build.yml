@@ -11,6 +11,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Signing key
+        env:
+          KS: ${{ secrets.DEBUG_KEYSTORE }}
+        run: |
+          if (-not $env:KS) { throw "Secret DEBUG_KEYSTORE is missing" }
+          New-Item -ItemType Directory -Force "$HOME\.android" | Out-Null
+          [IO.File]::WriteAllBytes("$HOME\.android\debug.keystore", [Convert]::FromBase64String($env:KS.Trim()))
       - name: Maven mirror
         run: |
           New-Item -ItemType Directory -Force "$HOME\.gradle\init.d" | Out-Null
