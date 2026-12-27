@@ -997,6 +997,7 @@ private fun HomeScreenContent(
                                                 halo = halo,
                                                 onClick = onPrimaryAction,
                                             )
+                                                ConnectExtras(state, stateColors.accent, diameter)
                                         }
                                     }
                                 }

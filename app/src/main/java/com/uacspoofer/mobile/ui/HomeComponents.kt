@@ -307,15 +307,7 @@ internal fun AppTitle(compact: Boolean, accent: Color) {
             .padding(horizontal = if (neonTitle != null) neonDp(compact, 64f, 56f, neonTitle.titlePad) else if (compact) 56.dp else 64.dp)
             .then(if (neonTitle != null && neonTitle.titleAlpha != 1f) Modifier.graphicsLayer { alpha = neonTitle.titleAlpha } else Modifier),
     ) {
-        val licenseContext = LocalContext.current
-        val licenseVersion = com.uacspoofer.mobile.license.LicenseManager.version.value
-        val licenseText = remember(licenseVersion, engineMode) {
-            com.uacspoofer.mobile.license.LicenseManager.status(licenseContext)
-        }
-        if (licenseText != null) {
-            Text(text = licenseText, color = Color(0xFFFFC857), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(2.dp))
-        }
+        LicenseCapsule(engineMode)
         Text(
             text = when {
                 engineMode.isTor -> "UAC TOR BRIDGE"

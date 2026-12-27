@@ -1,5 +1,14 @@
 package com.uacspoofer.mobile.license
 import android.content.Context
+import android.content.ClipboardManager
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import com.uacspoofer.mobile.engine.EngineMode
 import android.provider.Settings
 import android.util.Base64
@@ -44,6 +53,14 @@ object LicenseManager {
     private fun fields(c: Context) = prefs(c).getString("data", null)?.split("|").orEmpty()
 
     private fun engines(c: Context) = fields(c).getOrNull(3)?.split(",") ?: listOf("xray", "pow", "direct")
+
+    /** Allowed engine names and expiry time, or null without a valid license. */
+    fun info(c: Context): Pair<List<String>, Long>? {
+        if (!isAllowed(c)) return null
+        val expires = fields(c).getOrNull(1)?.toLongOrNull() ?: return null
+        val names = mapOf("xray" to "Xray", "pow" to "PoW", "direct" to "Direct")
+        return engines(c).mapNotNull { names[it] } to expires
+    }
 
     /** Text for the home screen, or null without a valid license. */
     fun status(c: Context): String? {
@@ -165,29 +182,62 @@ object LicenseManager {
 @Composable
 fun LicenseDialog(context: Context, onDismiss: () -> Unit, onSuccess: () -> Unit) {
     var code by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var unlocked by remember { mutableStateOf(false) }
     var error by remember {
         mutableStateOf(
-            if (LicenseManager.isAllowed(context)) "This engine is not in your license. Enter a new code to change it." else ""
+            if (LicenseManager.pending != null && LicenseManager.isAllowed(context)) {
+                "This engine is not in your license. Enter a new code to change it."
+            } else ""
         )
     }
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val gold = Color(0xFFFFC857)
     AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("License code") },
+        onDismissRequest = { if (!busy) onDismiss() },
+        icon = { Text(if (unlocked) "\uD83D\uDD13" else "\uD83D\uDD12", fontSize = 40.sp) },
+        title = { Text(if (unlocked) "Unlocked!" else "Enter license code") },
         text = {
             Column {
-                OutlinedTextField(value = code, onValueChange = { code = it }, singleLine = true)
-                Text(error)
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it },
+                    singleLine = true,
+                    enabled = !busy,
+                    label = { Text("License code") },
+                    trailingIcon = {
+                        TextButton(enabled = !busy, onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            code = clipboard.primaryClip?.getItemAt(0)?.text?.toString()?.trim() ?: code
+                        }) { Text("Paste", color = gold) }
+                    },
+                )
+                if (error.isNotEmpty()) Text(error, color = Color(0xFFFF8A65), fontSize = 12.sp)
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                scope.launch {
-                    val result = LicenseManager.activate(context, code.trim().uppercase())
-                    if (result == null) onSuccess() else error = result
-                }
-            }) { Text("Activate") }
+            if (busy) {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = gold, strokeWidth = 2.dp)
+            } else {
+                TextButton(enabled = code.isNotBlank(), onClick = {
+                    busy = true
+                    error = ""
+                    scope.launch {
+                        val result = LicenseManager.activate(context, code.trim().uppercase())
+                        if (result == null) {
+                            unlocked = true
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            delay(900)
+                            onSuccess()
+                        } else {
+                            error = result
+                            busy = false
+                        }
+                    }
+                }) { Text("Activate") }
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } }
     )
 }

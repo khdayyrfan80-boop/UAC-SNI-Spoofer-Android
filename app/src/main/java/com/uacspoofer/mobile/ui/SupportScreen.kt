@@ -102,7 +102,7 @@ internal fun SupportScreen(
                 }
                 item {
                     androidx.compose.material3.Text(
-                        text = "Created By Floxu1\nAnd Run By ER",
+                        text = "Created By Floxu1",
                         color = UacColors.TextPrimary,
                         fontSize = 24.sp,
                         lineHeight = 34.sp,

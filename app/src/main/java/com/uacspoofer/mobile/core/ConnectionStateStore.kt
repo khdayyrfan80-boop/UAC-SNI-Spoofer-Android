@@ -31,7 +31,12 @@ object ConnectionStateStore {
         machine.markConnecting()
     }
 
+    @Volatile
+    var connectedAtMs: Long = 0L
+        private set
+
     fun markConnected(): Boolean {
+        if (state.value != ConnectionState.CONNECTED) connectedAtMs = android.os.SystemClock.elapsedRealtime()
         cancelPendingError()
         val connected = machine.markConnected()
         if (connected) clearRouteProgress()

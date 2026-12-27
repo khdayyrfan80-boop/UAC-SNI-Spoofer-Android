@@ -157,7 +157,7 @@ internal fun EngineSwitchRail(
         EngineMode.entries.filter { com.uacspoofer.mobile.license.LicenseManager.isAllowed(context, it) }.toSet()
     }
     fun locked(mode: EngineMode) = mode !in allowed
-    fun extra(mode: EngineMode): Dp = if (locked(mode)) 26.dp else 0.dp
+    fun extra(mode: EngineMode): Dp = if (locked(mode)) 16.dp else 0.dp
     var above = 0.dp
     visibleModes.take(activeIndex).forEach { above += small + extra(it) + gap }
     val spring = spring<Dp>(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
@@ -311,19 +311,15 @@ private fun EngineSwitchItem(
             )
         }
         if (locked) {
-            Icon(
-                imageVector = androidx.compose.material.icons.Icons.Rounded.Lock,
-                contentDescription = "Locked",
-                tint = Color(0xFFFFC857),
-                modifier = Modifier.size(10.dp),
-            )
-            androidx.compose.material3.Text(
-                text = "ByPass\nNeeded",
-                color = Color(0xFFFFC857),
-                fontSize = 7.sp,
-                lineHeight = 8.sp,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
+            androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = androidx.compose.material.icons.Icons.Rounded.Lock,
+                    contentDescription = "Locked",
+                    tint = Color(0xFFFFC857),
+                    modifier = Modifier.size(8.dp),
+                )
+                androidx.compose.material3.Text(text = "ByPass", color = Color(0xFFFFC857), fontSize = 7.sp)
+            }
         }
     }
 }
