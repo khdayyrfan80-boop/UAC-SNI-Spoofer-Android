@@ -70,7 +70,7 @@ internal fun BoxScope.ConnectExtras(state: ConnectionState, accent: Color, diame
     if (state == ConnectionState.CONNECTED) {
         val color = if (paused) Color(0xFFFFB547) else accent
         Column(
-            modifier = Modifier.align(Alignment.CenterStart).offset(y = diameter * 0.32f).padding(start = 14.dp).clickable {
+            modifier = Modifier.align(Alignment.CenterStart).offset(y = diameter * 0.28f).padding(start = 36.dp).clickable {
                 context.startService(
                     Intent(context, UacVpnService::class.java).setAction(UacVpnService.ACTION_PAUSE_TOGGLE),
                 )
