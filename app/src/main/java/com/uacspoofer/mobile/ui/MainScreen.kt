@@ -826,7 +826,11 @@ private fun HomeScreenContent(
     showProfileSelector: Boolean = true,
     onConfigClick: () -> Unit = {},
 ) {
-    val stateColors = colorsFor(state)
+    val tunnelPaused by com.uacspoofer.mobile.vpn.VpnPauseStore.paused.collectAsStateWithLifecycle()
+    val stateColors = colorsFor(
+        // paused: paint the home screen amber
+        if (tunnelPaused && state == ConnectionState.CONNECTED) ConnectionState.DISCONNECTING else state,
+    )
     val safeDrawingPadding = WindowInsets.safeDrawing.asPaddingValues()
     val context = LocalContext.current.applicationContext
     val engineStore = remember(context) { EngineModeStore.get(context) }

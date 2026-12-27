@@ -259,6 +259,7 @@ private fun ConnectedInsightsCard(
             detailColor = if (measuringLatency) UacColors.DisconnectedBlue else pingQuality,
             iconTint = if (solaris) UacColors.NeonCyan else null,
             icon = Icons.Outlined.Speed,
+            leadingValue = { SignalBars(latencyMs, pingQuality) },
             loading = measuringLatency,
             compact = compact,
             onClick = onPingClick,
@@ -409,6 +410,25 @@ private enum class HomeMetricDialog {
 @Composable
 private fun InsightDivider() {
     Box(Modifier.fillMaxHeight(0.62f).width(1.dp).background(Color.White.copy(alpha = 0.10f)))
+}
+
+/** Three antenna bars: more bars for a lower ping. */
+@Composable
+private fun SignalBars(latencyMs: Long?, color: Color) {
+    val level = when {
+        latencyMs == null -> 0
+        latencyMs <= 250L -> 3
+        latencyMs <= 500L -> 2
+        else -> 1
+    }
+    Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(end = 4.dp)) {
+        for (bar in 1..3) {
+            Box(
+                Modifier.padding(end = 1.dp).width(3.dp).height((4 * bar).dp)
+                    .background(if (bar <= level) color else color.copy(alpha = 0.25f)),
+            )
+        }
+    }
 }
 
 private fun latencyQuality(latencyMs: Long?, isPersian: Boolean): String = when {

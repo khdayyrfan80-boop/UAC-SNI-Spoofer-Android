@@ -988,7 +988,9 @@ internal fun ConnectionStatus(state: ConnectionState, accent: Color) {
         delay(CONNECTING_ROUTE_HINT_DELAY_MS)
         showRouteProgress = true
     }
+    val tunnelPaused by com.uacspoofer.mobile.vpn.VpnPauseStore.paused.collectAsStateWithLifecycle()
     val status = when {
+        tunnelPaused && state == ConnectionState.CONNECTED -> homeText("Paused", "متوقف")
         killSwitchBlocking && state == ConnectionState.ERROR ->
             homeText("Internet blocked", "اینترنت مسدود است")
         else -> when (state) {
@@ -1052,6 +1054,8 @@ internal fun ConnectionStatus(state: ConnectionState, accent: Color) {
         }
     }
     val hint = when {
+        tunnelPaused && state == ConnectionState.CONNECTED ->
+            homeText("Traffic is not going through the tunnel", "ترافیک از تونل نمی‌گذره")
         killSwitchBlocking && state == ConnectionState.ERROR -> homeText(
             "Kill switch is on · tap to reconnect",
             "کلید قطع اضطراری روشن است · برای وصل دوباره بزن",
