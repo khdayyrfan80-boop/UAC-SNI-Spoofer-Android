@@ -1,5 +1,6 @@
 package com.uacspoofer.mobile.ui
 
+import android.content.Intent
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,11 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uacspoofer.mobile.core.ConnectionState
 import com.uacspoofer.mobile.core.ConnectionStateStore
-import com.uacspoofer.mobile.core.VpnController
 import com.uacspoofer.mobile.license.LicenseManager
+import com.uacspoofer.mobile.vpn.UacVpnService
+import com.uacspoofer.mobile.vpn.VpnPauseStore
 import kotlinx.coroutines.delay
-
-private val paused = mutableStateOf(false)
 
 /** Connection timer inside the power button and a pause/resume button beside it. */
 @Composable
@@ -49,7 +50,6 @@ internal fun BoxScope.ConnectExtras(state: ConnectionState, accent: Color, diame
     val context = LocalContext.current
     var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(state) {
-        if (state == ConnectionState.CONNECTING || state == ConnectionState.CONNECTED) paused.value = false
         while (state == ConnectionState.CONNECTED) {
             now = SystemClock.elapsedRealtime()
             delay(1_000)
@@ -66,27 +66,24 @@ internal fun BoxScope.ConnectExtras(state: ConnectionState, accent: Color, diame
             modifier = Modifier.align(Alignment.Center).offset(y = diameter * 0.30f),
         )
     }
-    val resume = paused.value && state == ConnectionState.DISCONNECTED
-    if (state == ConnectionState.CONNECTED || resume) {
+    val paused by VpnPauseStore.paused.collectAsState()
+    if (state == ConnectionState.CONNECTED) {
+        val color = if (paused) Color(0xFFFFB547) else accent
         Column(
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 14.dp).clickable {
-                if (resume) {
-                    paused.value = false
-                    VpnController.start(context)
-                } else {
-                    paused.value = true
-                    ConnectionStateStore.tryBeginDisconnect()
-                    VpnController.stop(context)
-                }
+            modifier = Modifier.align(Alignment.CenterStart).offset(y = diameter * 0.32f).padding(start = 14.dp).clickable {
+                context.startService(
+                    Intent(context, UacVpnService::class.java).setAction(UacVpnService.ACTION_PAUSE_TOGGLE),
+                )
             },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier.size(44.dp).clip(CircleShape)
-                    .background(accent.copy(alpha = 0.16f)).border(1.dp, accent, CircleShape),
+                    .background(color.copy(alpha = if (paused) 0.9f else 0.16f)).border(1.dp, color, CircleShape),
                 contentAlignment = Alignment.Center,
-            ) { Text(if (resume) "\u25B6" else "\u275A\u275A", color = accent, fontSize = 15.sp) }
-            Text(if (resume) "Resume" else "Pause", color = accent, fontSize = 11.sp)
+            ) { Text(if (paused) "\u25B6" else "\u275A\u275A", color = if (paused) Color.Black else color, fontSize = 15.sp) }
+            Text(if (paused) "Resume" else "Pause", color = color, fontSize = 11.sp)
+            if (paused) Text("Tunnel paused", color = color, fontSize = 9.sp)
         }
     }
 }
