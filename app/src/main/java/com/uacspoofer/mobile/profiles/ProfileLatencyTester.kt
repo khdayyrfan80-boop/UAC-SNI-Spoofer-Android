@@ -192,6 +192,9 @@ class ProfileLatencyTester(context: Context) {
      * Spins a temporary Xray SOCKS, then probes SOCKS5 HTTP/80 generate_204.
      */
     suspend fun measure(profile: ProxyProfile): Long =
+        measureRaw(profile).also { ConfigHistory.record(appContext, profile.id, it) }
+
+    private suspend fun measureRaw(profile: ProxyProfile): Long =
         measureInternal(
             profile = profile,
             probeCount = PROBE_COUNT,
