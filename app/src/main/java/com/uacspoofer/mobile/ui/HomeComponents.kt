@@ -309,6 +309,7 @@ internal fun AppTitle(compact: Boolean, accent: Color) {
     ) {
         androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
             LicenseCapsule(engineMode)
+            PilotButton()
             if (engineMode == com.uacspoofer.mobile.engine.EngineMode.XRAY_CF) SavedConfigsButton()
         }
         Text(
