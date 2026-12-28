@@ -49,6 +49,12 @@ class AutoConfigStore(context: Context) {
         prefs.edit().putString("ech:${domain.lowercase()}", "$key|$now").apply()
     }
 
+    fun allRanked(): List<AutoRankedEntry> = prefs.all.filterKeys { it.startsWith("rank:") }
+        .values.flatMap { AutoRanking.decode(it as? String) }
+    var current: String?
+        get() = prefs.getString("current_uri", null)
+        set(value) = prefs.edit().putString("current_uri", value).apply()
+
     fun cachedList(): String? = listFile.takeIf(File::isFile)?.readText(Charsets.UTF_8)?.takeIf(String::isNotBlank)
 
     fun listFetchedAt(): Long = prefs.getLong("list_fetched_at:${AutoConfigFeed.ID}", 0L)

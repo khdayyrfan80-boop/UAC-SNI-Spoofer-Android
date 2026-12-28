@@ -307,11 +307,12 @@ internal fun AppTitle(compact: Boolean, accent: Color) {
             .padding(horizontal = if (neonTitle != null) neonDp(compact, 64f, 56f, neonTitle.titlePad) else if (compact) 56.dp else 64.dp)
             .then(if (neonTitle != null && neonTitle.titleAlpha != 1f) Modifier.graphicsLayer { alpha = neonTitle.titleAlpha } else Modifier),
     ) {
-        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-            LicenseCapsule(engineMode)
+        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
             PilotButton()
             if (engineMode == com.uacspoofer.mobile.engine.EngineMode.XRAY_CF) SavedConfigsButton()
         }
+        Spacer(Modifier.height(5.dp))
+        LicenseCapsule(engineMode)
         Text(
             text = when {
                 engineMode.isTor -> "UAC TOR BRIDGE"

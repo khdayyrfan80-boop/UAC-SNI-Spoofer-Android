@@ -1,5 +1,10 @@
 package com.uacspoofer.mobile.ui
 
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberCoroutineScope
+import com.uacspoofer.mobile.auto.AutoConfigStore
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -232,63 +237,70 @@ private object Pilot {
     }
 }
 
+private val purple = Color(0xFFB794F6)
+
 @Composable
 internal fun PilotButton() {
     var open by remember { mutableStateOf(false) }
-    Text(
-        "\u2708 Pilot",
-        color = Color(0xFFB794F6),
-        fontSize = 11.sp,
-        modifier = Modifier.clickable { open = true }.padding(horizontal = 8.dp, vertical = 4.dp),
-    )
-    if (open) PilotDialog { open = false }
+    StudioChip("\u2708 Pilot", purple) { open = true }
+    if (open) PilotPage { open = false }
 }
 
 @Composable
-private fun PilotDialog(onClose: () -> Unit) {
+private fun PilotPage(onClose: () -> Unit) {
     val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
     var priority by remember { mutableStateOf(Priority.SPEED) }
+    var scanning by remember { mutableStateOf(false) }
+    val quick = remember { mutableStateMapOf<String, Long>() }
     val running = Pilot.running.value
     val last = remember(running) { Pilot.remembered(context) }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("UAC Pilot") },
-        text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                Priority.entries.forEach { item ->
-                    Text(
-                        (if (item == priority) "\u25C9 " else "\u25CB ") + item.label,
-                        fontSize = 13.sp,
-                        color = if (item == priority) Color(0xFFB794F6) else Color.Gray,
-                        modifier = Modifier.clickable(enabled = !running) { priority = item }.padding(vertical = 4.dp),
-                    )
+
+    fun scan() {
+        scanning = true
+        quick.clear()
+        scope.launch {
+            val configs = AutoConfigStore(context).allRanked().map { it.uri }.distinct().take(30)
+            val targets = mapOf(
+                "Cloudflare H2 (Direct / PoW)" to listOf("tcp://162.159.198.2:443", "tcp://162.159.199.2:443"),
+                "Xray saved configs" to configs,
+            )
+            targets.map { (title, uris) ->
+                launch {
+                    val best = uris.map { async(Dispatchers.IO) { tcpPing(it) } }.awaitAll().filterNotNull().minOrNull()
+                    quick[title] = best ?: -1L
                 }
-                if (Pilot.status.value.isNotEmpty()) {
-                    Text(Pilot.status.value, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
-                }
-                rank(Pilot.results, priority).forEachIndexed { index, s ->
-                    val medal = if (index == 0) "\u2605 " else "${index + 1}. "
-                    Text("$medal${name(s.engine)}", fontSize = 13.sp, color = Color(0xFF4ADE80))
-                    Text(
-                        "ping ${s.ping} ms \u00B7 jitter ${s.jitter} \u00B7 lost ${s.fails}/5 \u00B7 ${s.kbps} kbit/s \u00B7 ${s.connectMs / 1000}s",
-                        fontSize = 11.sp,
-                        color = Color.Gray,
-                    )
-                }
-                if (!running && last != null) {
-                    TextButton(onClick = { Pilot.useRemembered(context, last) }) {
-                        Text("Use last best here: ${name(last)}")
-                    }
-                }
+            }.forEach { it.join() }
+            scanning = false
+        }
+    }
+
+    StudioPage("UAC Pilot", purple, onClose) {
+        StudioButton(if (scanning) "Scanning..." else "\u26A1 Quick scan (all at once)", purple, enabled = !scanning && !running) { scan() }
+        quick.entries.sortedBy { if (it.value < 0) Long.MAX_VALUE else it.value }.forEach { (title, ms) ->
+            StudioCard(purple) {
+                Text(title, color = Color.White, fontSize = 15.sp)
+                Text(if (ms < 0) "not reachable" else "reachable, $ms ms", color = if (ms < 0) Color(0xFFFF8A65) else Color(0xFF4ADE80), fontSize = 13.sp)
             }
-        },
-        confirmButton = {
-            if (running) {
-                TextButton(onClick = { Pilot.cancel(context) }) { Text("Cancel test") }
-            } else {
-                TextButton(onClick = { Pilot.start(context, priority) }) { Text("Start test") }
+        }
+        Text("Choose what matters", color = Color.White, fontSize = 16.sp)
+        Priority.entries.forEach { item ->
+            StudioCard(purple, highlight = item == priority, onClick = { if (!running) priority = item }) {
+                Text(item.label, color = Color.White, fontSize = 14.sp)
             }
-        },
-        dismissButton = { TextButton(onClick = onClose) { Text("Close") } },
-    )
+        }
+        if (running) {
+            StudioButton("Cancel test", Color(0xFFFF8A65)) { Pilot.cancel(context) }
+        } else {
+            StudioButton("Deep test and connect", Color(0xFF4ADE80)) { Pilot.start(context, priority) }
+            if (last != null) StudioButton("Use last best: ${name(last)}", Color(0xFFFFC857)) { Pilot.useRemembered(context, last) }
+        }
+        if (Pilot.status.value.isNotEmpty()) Text(Pilot.status.value, color = Color.White, fontSize = 14.sp)
+        rank(Pilot.results, priority).forEachIndexed { index, s ->
+            StudioCard(Color(0xFF4ADE80), highlight = index == 0) {
+                Text("${index + 1}. ${name(s.engine)}", color = Color.White, fontSize = 16.sp)
+                Text("ping ${s.ping} ms \u00B7 lost ${s.fails}/5 \u00B7 ${s.kbps} kbit/s", color = Color.Gray, fontSize = 12.sp)
+            }
+        }
+    }
 }

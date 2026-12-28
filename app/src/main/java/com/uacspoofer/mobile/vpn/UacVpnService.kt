@@ -1152,6 +1152,7 @@ class UacVpnService : VpnService() {
                 if (connectRoutes(token, settings, candidate, failClosed = false, allowRescue = false)) {
                     activeAutoUri = uri
                     autoBootstrapper.recordSuccess(snapshot, uri)
+                    autoBootstrapper.store.current = uri
                     AutoBootstrapStore.stage(AutoStage.CONNECT, AutoStageState.DONE)
                     scheduleAutoSpeedRanking(token, snapshot, settings, systemDns)
                     return true
