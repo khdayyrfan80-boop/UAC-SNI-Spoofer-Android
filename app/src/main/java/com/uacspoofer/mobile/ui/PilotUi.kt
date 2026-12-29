@@ -1,5 +1,11 @@
 package com.uacspoofer.mobile.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import com.uacspoofer.mobile.engine.direct.DirectEngineStore
+import com.uacspoofer.mobile.engine.direct.DirectScanMode
+import com.uacspoofer.mobile.engine.pow.PowCoreConfig
+import com.uacspoofer.mobile.engine.pow.PowEngineStore
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.rememberCoroutineScope
 import com.uacspoofer.mobile.auto.AutoConfigStore
@@ -57,41 +63,50 @@ private enum class Priority(val label: String) {
     STABLE("Stability (fewest drops)"),
     QUICK("Fastest to connect"),
     LOW_DATA("Data saver (no speed test)"),
-    PRIVACY("Privacy (Tor first)"),
 }
 
-private data class Score(
-    val engine: EngineMode,
-    val connectMs: Long,
-    val ping: Long,
-    val jitter: Long,
-    val fails: Int,
-    val kbps: Long,
+private class Route(val id: String, val label: String, val engine: EngineMode, val apply: (Context) -> Unit)
+
+private fun pow(id: String, label: String, recipe: String, ip: String = "auto") =
+    Route(id, label, EngineMode.UAC_POW) { c ->
+        val store = PowEngineStore.get(c)
+        store.save(store.snapshot().copy(linkRecipe = recipe, masqueIpVersion = ip))
+    }
+
+private fun direct(id: String, label: String, mode: DirectScanMode, ipv6: Boolean) =
+    Route(id, label, EngineMode.UAC_DIRECT) { c ->
+        val store = DirectEngineStore.get(c)
+        store.save(store.snapshot().copy(scanMode = mode, ipv6 = ipv6))
+    }
+
+private val powRoutes = listOf(
+    pow("h2v4", "MASQUE H2 \u00B7 IPv4", PowCoreConfig.RECIPE_MASQUE_H2, "v4"),
+    pow("h2v6", "MASQUE H2 \u00B7 IPv6", PowCoreConfig.RECIPE_MASQUE_H2, "v6"),
+    pow("h2split", "MASQUE H2 split", PowCoreConfig.RECIPE_MASQUE_H2_SPLIT),
+    pow("h3", "MASQUE H3", PowCoreConfig.RECIPE_MASQUE_H3),
+    pow("wg4", "WireGuard", PowCoreConfig.RECIPE_WARP_ANY),
+    pow("wg6", "WireGuard \u00B7 IPv6", PowCoreConfig.RECIPE_WARP_V6),
 )
 
-private fun name(engine: EngineMode) = when (engine) {
-    EngineMode.XRAY_CF -> "Xray"
-    EngineMode.UAC_POW -> "PoW"
-    EngineMode.UAC_DIRECT -> "Direct"
-    EngineMode.TOR_WEBTUNNEL -> "Tor"
-}
+private val directRoutes = listOf(
+    direct("turbo", "Turbo scan", DirectScanMode.TURBO, false),
+    direct("balanced", "Balanced scan", DirectScanMode.BALANCED, false),
+    direct("deep", "Deep scan", DirectScanMode.DEEP, false),
+    direct("ipv6", "Balanced + IPv6", DirectScanMode.BALANCED, true),
+)
 
-private fun privacy(engine: EngineMode) = when (engine) {
-    EngineMode.TOR_WEBTUNNEL -> 4
-    EngineMode.UAC_POW -> 3
-    EngineMode.XRAY_CF -> 2
-    EngineMode.UAC_DIRECT -> 1
-}
+private fun routesOf(engine: EngineMode) = if (engine == EngineMode.UAC_POW) powRoutes else directRoutes
+
+private data class Score(val route: Route, val connectMs: Long, val ping: Long, val jitter: Long, val fails: Int, val kbps: Long)
 
 private fun rank(scores: List<Score>, priority: Priority): List<Score> = when (priority) {
     Priority.SPEED -> scores.sortedByDescending { it.kbps }
     Priority.PING, Priority.LOW_DATA -> scores.sortedBy { it.ping }
     Priority.STABLE -> scores.sortedBy { it.fails * 100_000L + it.jitter }
     Priority.QUICK -> scores.sortedBy { it.connectMs }
-    Priority.PRIVACY -> scores.sortedByDescending { privacy(it.engine) }
 }
 
-/** Keeps running when the dialog is closed. */
+/** Keeps running when the page is closed. */
 private object Pilot {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
@@ -101,17 +116,17 @@ private object Pilot {
 
     private fun prefs(c: Context) = c.getSharedPreferences("pilot", Context.MODE_PRIVATE)
 
-    private fun network(c: Context): String {
+    private fun key(c: Context, engine: EngineMode): String {
         val manager = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val wifi = manager.getNetworkCapabilities(manager.activeNetwork)
             ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         val operator = (c.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager).networkOperatorName
-        return if (wifi) "wifi" else "mobile-$operator"
+        return (if (wifi) "wifi" else "mobile-$operator") + "|" + engine.name
     }
 
-    fun remembered(c: Context): EngineMode? {
-        val saved = prefs(c).getString(network(c), null)
-        return EngineMode.entries.firstOrNull { it.name == saved && LicenseManager.isAllowed(c, it) }
+    fun rotation(c: Context, engine: EngineMode): List<Route> {
+        val ids = prefs(c).getString(key(c, engine), null)?.split(",").orEmpty()
+        return ids.mapNotNull { id -> routesOf(engine).firstOrNull { it.id == id } }
     }
 
     private suspend fun disconnect(c: Context) {
@@ -170,8 +185,10 @@ private object Pilot {
         total * 8 / (SystemClock.elapsedRealtime() - start).coerceAtLeast(1)
     }.getOrDefault(0L)
 
-    private suspend fun test(c: Context, engine: EngineMode, speed: Boolean): Score? {
-        val connectMs = connect(c, engine) ?: return null
+    private suspend fun test(c: Context, route: Route, speed: Boolean): Score? {
+        disconnect(c)
+        route.apply(c)
+        val connectMs = connect(c, route.engine) ?: return null
         delay(2_000)
         val pings = mutableListOf<Long>()
         var fails = 0
@@ -183,52 +200,74 @@ private object Pilot {
         if (pings.isEmpty()) return null
         pings.sort()
         val kbps = if (speed) withContext(Dispatchers.IO) { download(c) } else 0L
-        return Score(engine, connectMs, pings[pings.size / 2], pings.last() - pings.first(), fails, kbps)
+        return Score(route, connectMs, pings[pings.size / 2], pings.last() - pings.first(), fails, kbps)
     }
 
-    fun start(c: Context, priority: Priority) {
+    /** Tries the routes in order until one connects. */
+    private suspend fun rotate(c: Context, routes: List<Route>) {
+        for (route in routes) {
+            status.value = "Trying ${route.label}..."
+            disconnect(c)
+            route.apply(c)
+            if (connect(c, route.engine) != null) {
+                status.value = "Connected with ${route.label}"
+                return
+            }
+        }
+        status.value = "No route in the rotation connected. Run a new test."
+    }
+
+    private fun run(c: Context, block: suspend () -> Unit) {
         if (running.value) return
         if (VpnService.prepare(c) != null) {
             status.value = "Connect once with the power button first, to allow VPN access."
             return
         }
         running.value = true
-        results.clear()
         job = scope.launch {
             try {
-                val engines = EngineMode.entries.filter { LicenseManager.isAllowed(c, it) }
-                engines.forEachIndexed { index, engine ->
-                    status.value = "Testing ${name(engine)} (${index + 1}/${engines.size})..."
-                    test(c, engine, priority != Priority.LOW_DATA)?.let { results.add(it) }
-                }
-                disconnect(c)
-                val best = rank(results, priority).firstOrNull()
-                if (best == null) {
-                    status.value = "No engine worked on this network."
-                } else {
-                    prefs(c).edit().putString(network(c), best.engine.name).apply()
-                    status.value = "Connecting to the best: ${name(best.engine)}"
-                    val connected = connect(c, best.engine) != null
-                    status.value = if (connected) "Connected with ${name(best.engine)}" else "Could not reconnect ${name(best.engine)}"
-                }
+                block()
             } finally {
                 running.value = false
             }
         }
     }
 
-    fun useRemembered(c: Context, engine: EngineMode) {
-        if (running.value) return
-        running.value = true
-        job = scope.launch {
-            try {
-                status.value = "Connecting ${name(engine)}..."
-                status.value = if (connect(c, engine) != null) "Connected with ${name(engine)}" else "Failed. Run a new test."
-            } finally {
-                running.value = false
+    fun start(c: Context, engine: EngineMode, priority: Priority) = run(c) {
+        results.clear()
+        val powStore = PowEngineStore.get(c)
+        val directStore = DirectEngineStore.get(c)
+        val oldPow = powStore.snapshot()
+        val oldDirect = directStore.snapshot()
+        var finished = false
+        try {
+            val routes = routesOf(engine)
+            routes.forEachIndexed { index, route ->
+                status.value = "Testing ${route.label} (${index + 1}/${routes.size})..."
+                test(c, route, priority != Priority.LOW_DATA)?.let { results.add(it) }
+            }
+            val order = rank(results, priority).map { it.route }
+            if (order.isEmpty()) {
+                status.value = "No route worked on this network."
+            } else {
+                prefs(c).edit().putString(key(c, engine), order.joinToString(",") { it.id }).apply()
+                finished = true
+                rotate(c, order)
+            }
+            disconnectIfFailed(c)
+        } finally {
+            if (!finished) {
+                powStore.save(oldPow)
+                directStore.save(oldDirect)
             }
         }
     }
+
+    private suspend fun disconnectIfFailed(c: Context) {
+        if (ConnectionStateStore.state.value != ConnectionState.CONNECTED) disconnect(c)
+    }
+
+    fun useRotation(c: Context, routes: List<Route>) = run(c) { rotate(c, routes) }
 
     fun cancel(c: Context) {
         job?.cancel()
@@ -251,36 +290,21 @@ private fun PilotPage(onClose: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var priority by remember { mutableStateOf(Priority.SPEED) }
-    var scanning by remember { mutableStateOf(false) }
-    val quick = remember { mutableStateMapOf<String, Long>() }
+    var engine by remember { mutableStateOf(EngineMode.UAC_POW) }
     val running = Pilot.running.value
-    val last = remember(running) { Pilot.remembered(context) }
-
-    fun scan() {
-        scanning = true
-        quick.clear()
-        scope.launch {
-            val configs = AutoConfigStore(context).allRanked().map { it.uri }.distinct().take(30)
-            val targets = mapOf(
-                "Cloudflare H2 (Direct / PoW)" to listOf("tcp://162.159.198.2:443", "tcp://162.159.199.2:443"),
-                "Xray saved configs" to configs,
-            )
-            targets.map { (title, uris) ->
-                launch {
-                    val best = uris.map { async(Dispatchers.IO) { tcpPing(it) } }.awaitAll().filterNotNull().minOrNull()
-                    quick[title] = best ?: -1L
-                }
-            }.forEach { it.join() }
-            scanning = false
-        }
-    }
+    val allowed = LicenseManager.isAllowed(context, engine)
+    val rotation = remember(running, engine) { Pilot.rotation(context, engine) }
 
     StudioPage("UAC Pilot", purple, onClose) {
-        StudioButton(if (scanning) "Scanning..." else "\u26A1 Quick scan (all at once)", purple, enabled = !scanning && !running) { scan() }
-        quick.entries.sortedBy { if (it.value < 0) Long.MAX_VALUE else it.value }.forEach { (title, ms) ->
-            StudioCard(purple) {
-                Text(title, color = Color.White, fontSize = 15.sp)
-                Text(if (ms < 0) "not reachable" else "reachable, $ms ms", color = if (ms < 0) Color(0xFFFF8A65) else Color(0xFF4ADE80), fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(EngineMode.UAC_POW to "PoW routes", EngineMode.UAC_DIRECT to "Direct routes").forEach { (mode, title) ->
+                StudioChip(title, if (engine == mode) purple else Color.Gray) {
+                    if (!running) {
+                        engine = mode
+                        Pilot.results.clear()
+                        Pilot.status.value = ""
+                    }
+                }
             }
         }
         Text("Choose what matters", color = Color.White, fontSize = 16.sp)
@@ -290,16 +314,24 @@ private fun PilotPage(onClose: () -> Unit) {
             }
         }
         if (running) {
-            StudioButton("Cancel test", Color(0xFFFF8A65)) { Pilot.cancel(context) }
+            StudioButton("Cancel", Color(0xFFFF8A65)) { Pilot.cancel(context) }
         } else {
-            StudioButton("Deep test and connect", Color(0xFF4ADE80)) { Pilot.start(context, priority) }
-            if (last != null) StudioButton("Use last best: ${name(last)}", Color(0xFFFFC857)) { Pilot.useRemembered(context, last) }
+            StudioButton(if (allowed) "Test all routes" else "Locked by your license", Color(0xFF4ADE80), enabled = allowed) {
+                Pilot.start(context, engine, priority)
+            }
+            if (allowed && rotation.isNotEmpty()) {
+                StudioButton("Connect with best rotation", Color(0xFFFFC857)) { Pilot.useRotation(context, rotation) }
+                Text(rotation.joinToString("  \u2192  ") { it.label }, color = Color.Gray, fontSize = 12.sp)
+            }
         }
         if (Pilot.status.value.isNotEmpty()) Text(Pilot.status.value, color = Color.White, fontSize = 14.sp)
         rank(Pilot.results, priority).forEachIndexed { index, s ->
             StudioCard(Color(0xFF4ADE80), highlight = index == 0) {
-                Text("${index + 1}. ${name(s.engine)}", color = Color.White, fontSize = 16.sp)
-                Text("ping ${s.ping} ms \u00B7 lost ${s.fails}/5 \u00B7 ${s.kbps} kbit/s", color = Color.Gray, fontSize = 12.sp)
+                Text("${index + 1}. ${s.route.label}", color = Color.White, fontSize = 16.sp)
+                Text(
+                    "ping ${s.ping} ms \u00B7 lost ${s.fails}/5 \u00B7 ${s.kbps} kbit/s \u00B7 connected in ${s.connectMs / 1000}s",
+                    color = Color.Gray, fontSize = 12.sp,
+                )
             }
         }
     }
