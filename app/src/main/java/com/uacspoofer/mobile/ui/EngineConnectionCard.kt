@@ -1,0 +1,264 @@
+package com.uacspoofer.mobile.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.uacspoofer.mobile.core.ConnectionState
+import com.uacspoofer.mobile.core.ConnectionStateStore
+import com.uacspoofer.mobile.engine.EngineMode
+import com.uacspoofer.mobile.engine.direct.DirectVerifyStore
+import com.uacspoofer.mobile.engine.direct.DirectLaneStore
+import com.uacspoofer.mobile.engine.direct.DirectStatusStore
+import com.uacspoofer.mobile.vpn.ExitIpInfoRepository
+import com.uacspoofer.mobile.vpn.LivePing
+import com.uacspoofer.mobile.vpn.TrafficStatsStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+private val green = Color(0xFF4ADE80)
+private val grey = Color(0xFF8A9BB0)
+private const val SAMPLES = 40
+
+/** Card colour per engine. */
+internal fun engineCardColor(engine: EngineMode) = when (engine) {
+    EngineMode.UAC_DIRECT -> Color(0xFFF5C451)
+    EngineMode.UAC_POW -> Color(0xFFB794F6)
+    EngineMode.TOR_WEBTUNNEL -> Color(0xFF60A5FA)
+    EngineMode.XRAY_CF -> Color(0xFF4ADE80)
+}
+
+private fun amount(bytes: Long): String = when {
+    bytes >= 1L shl 30 -> "%.2f GB".format(bytes / (1L shl 30).toDouble())
+    bytes >= 1L shl 20 -> "%.1f MB".format(bytes / (1L shl 20).toDouble())
+    bytes >= 1L shl 10 -> "%.0f KB".format(bytes / 1024.0)
+    else -> "$bytes B"
+}
+
+/** UAC Direct home card: replaces the traffic boxes, the slogan card and the dotted wave. */
+@Composable
+internal fun DirectHomeCard(
+    state: ConnectionState,
+    profileId: String,
+    motionEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current.applicationContext
+    val tone = engineCardColor(EngineMode.UAC_DIRECT)
+    val connected = state == ConnectionState.CONNECTED
+    val lanes by DirectLaneStore.lanes.collectAsStateWithLifecycle()
+    val route = lanes.values.firstOrNull { it.state == "selected" }
+    val routeName = when (route?.id) {
+        "h2_v4" -> "H2 \u00B7 IPv4"
+        "h2_v6" -> "H2 \u00B7 IPv6"
+        "h3_scout" -> "H3 Scout"
+        "xhope" -> "XHope"
+        "wireguard_c6" -> "WireGuard C6"
+        else -> null
+    }
+    val shape = RoundedCornerShape(22.dp)
+    val frame = modifier
+        .background(Color(0xE60E1420), shape)
+        .border(1.5.dp, tone.copy(alpha = if (connected) 0.8f else 0.35f), shape)
+        .padding(12.dp)
+
+    if (!connected) {
+        Column(frame, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("UAC Direct", color = tone, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(
+                if (routeName != null) "Last route: $routeName  ${route?.route.orEmpty()}" else "Not connected",
+                color = grey, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        return
+    }
+
+    val traffic by TrafficStatsStore.stats.collectAsStateWithLifecycle()
+    val latest by rememberUpdatedState(traffic)
+    val status by DirectStatusStore.status.collectAsStateWithLifecycle()
+    val check by DirectVerifyStore.check.collectAsStateWithLifecycle()
+    val exitRepository = remember(context) { ExitIpInfoRepository.get(context) }
+    val exitState by exitRepository.state.collectAsStateWithLifecycle()
+    val lookupId = ExitIpInfoRepository.lookupId(
+        profileId,
+        torEngine = false,
+        exitCountryCode = "",
+        powEngine = false,
+        powWarpOnly = false,
+        directModeKey = status.exitLookupKey,
+    )
+    val exit = exitState.info.takeIf { exitState.profileId == lookupId }
+
+    val down = remember { mutableStateListOf<Long>() }
+    val up = remember { mutableStateListOf<Long>() }
+    var seconds by remember { mutableStateOf(0L) }
+    var ping by remember { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            seconds = ((android.os.SystemClock.elapsedRealtime() - ConnectionStateStore.connectedAtMs) / 1000)
+                .coerceAtLeast(0)
+            down.add(latest.downloadBytesPerSecond)
+            up.add(latest.uploadBytesPerSecond)
+            if (down.size > SAMPLES) down.removeAt(0)
+            if (up.size > SAMPLES) up.removeAt(0)
+            delay(1_000)
+        }
+    }
+    LaunchedEffect(lookupId) {
+        delay(2_000)
+        repeat(3) {
+            exitRepository.refresh(profileId)
+            delay(20_000)
+        }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            ping = withContext(Dispatchers.IO) { runCatching { LivePing.measure(context) }.getOrNull() }
+            delay(LivePing.INTERVAL_MS)
+        }
+    }
+
+    Column(frame, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).background(green, CircleShape))
+            Text(
+                "  UAC Direct", color = Color.White, fontSize = 14.sp,
+                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+            )
+            Text(
+                "%02d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60),
+                color = tone, fontSize = 13.sp,
+            )
+        }
+        Text(
+            if (routeName != null) "$routeName  \u00B7  ${route?.route.orEmpty()}" else "Route: \u2014",
+            color = grey, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Row(Modifier.fillMaxWidth()) {
+            Speed("\u2193 Download", traffic.downloadBytesPerSecond, traffic.downloadBytes, tone, Modifier.weight(1f))
+            Speed("\u2191 Upload", traffic.uploadBytesPerSecond, traffic.uploadBytes, green, Modifier.weight(1f))
+        }
+        Graph(down, up, tone, latest.downloadBytesPerSecond + latest.uploadBytesPerSecond, motionEnabled)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Tile("Ping", ping?.let { "$it ms" } ?: "\u2014", Modifier.weight(1f))
+            Tile(
+                "Exit" + (exit?.countryCode?.ifBlank { null }?.let { " \u00B7 $it" }
+                    ?: status.exitCountryCode.ifBlank { null }?.let { " \u00B7 $it" }.orEmpty()),
+                exit?.ipAddress ?: "\u2014",
+                Modifier.weight(1f),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Tile(
+                "DNS" + status.selectedDnsLabel?.let { " \u00B7 $it" }.orEmpty(),
+                status.selectedDnsLatencyMs?.let { "$it ms" } ?: "\u2014",
+                Modifier.weight(1f),
+            )
+            val result = check
+            Tile(
+                "Internet check",
+                when {
+                    result == null -> "\u2014"
+                    !result.passed -> "Failed"
+                    result.httpsMs != null -> "Passed \u00B7 ${result.httpsMs} ms"
+                    else -> "Passed"
+                },
+                Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Speed(label: String, rate: Long, total: Long, color: Color, modifier: Modifier) {
+    Column(modifier) {
+        Text(label, color = color, fontSize = 11.sp)
+        Text("${amount(rate)}/s", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text("Total ${amount(total)}", color = grey, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun Tile(label: String, value: String, modifier: Modifier) {
+    Column(modifier.background(Color(0x14FFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 5.dp)) {
+        Text(label, color = grey, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Speed history with dots behind it; the dots move faster when more real traffic flows. */
+@Composable
+private fun Graph(down: List<Long>, up: List<Long>, tone: Color, rate: Long, motionEnabled: Boolean) {
+    val speed by rememberUpdatedState(rate)
+    var shift by remember { mutableStateOf(0f) }
+    LaunchedEffect(motionEnabled) {
+        if (!motionEnabled) return@LaunchedEffect
+        var previous = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (previous != 0L && speed > 1_024) {
+                    // 1 KB/s barely moves; about 4 MB/s is full speed.
+                    val level = (kotlin.math.ln(speed / 1024.0) / kotlin.math.ln(4096.0)).coerceIn(0.0, 1.0)
+                    shift = (shift + ((now - previous) / 1e9 * (0.02 + 0.3 * level)).toFloat()) % 1f
+                }
+                previous = now
+            }
+        }
+    }
+    Canvas(Modifier.fillMaxWidth().height(46.dp).clipToBounds()) {
+        repeat(36) { i ->
+            val x = ((i * 0.618f + shift) % 1f) * size.width
+            val y = size.height * (0.55f + 0.42f * ((i * 0.377f) % 1f))
+            drawCircle(tone.copy(alpha = 0.5f), radius = (1 + i % 2).dp.toPx(), center = Offset(x, y))
+        }
+        val top = maxOf(down.maxOrNull() ?: 0L, up.maxOrNull() ?: 0L, 10_240L).toFloat()
+        line(down, top, tone)
+        line(up, top, green)
+    }
+}
+
+private fun DrawScope.line(values: List<Long>, top: Float, color: Color) {
+    if (values.size < 2) return
+    val path = Path()
+    values.forEachIndexed { i, value ->
+        val x = size.width * (SAMPLES - values.size + i) / (SAMPLES - 1)
+        val y = size.height - 3f - (size.height - 6f) * (value / top).coerceIn(0f, 1f)
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    drawPath(path, color, style = Stroke(width = 2.dp.toPx()))
+}

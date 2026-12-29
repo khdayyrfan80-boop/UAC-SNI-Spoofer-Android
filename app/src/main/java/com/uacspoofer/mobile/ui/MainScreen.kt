@@ -1042,25 +1042,34 @@ private fun HomeScreenContent(
                                 }
                             }
                             Spacer(Modifier.height(if (compact) 6.dp else 9.dp))
-                            TrafficStatsRow(
-                                accent = stateColors.accent,
-                                compact = compact,
-                                modifier = Modifier.fillMaxWidth(neonHome?.trafficWidth ?: 0.86f),
-                            )
-                            Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
-                            ConnectionAwareFeatureCard(
-                                state = state,
-                                profile = profile,
-                                accent = stateColors.accent,
-                                compact = compact,
-                                modifier = Modifier.fillMaxWidth(neonHome?.insightWidth ?: 0.86f),
-                            )
+                            if (engineMode.isDirect) {
+                                DirectHomeCard(
+                                    state = state,
+                                    profileId = profile.id,
+                                    motionEnabled = motionEnabled,
+                                    modifier = Modifier.fillMaxWidth(0.92f),
+                                )
+                            } else {
+                                TrafficStatsRow(
+                                    accent = stateColors.accent,
+                                    compact = compact,
+                                    modifier = Modifier.fillMaxWidth(neonHome?.trafficWidth ?: 0.86f),
+                                )
+                                Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
+                                ConnectionAwareFeatureCard(
+                                    state = state,
+                                    profile = profile,
+                                    accent = stateColors.accent,
+                                    compact = compact,
+                                    modifier = Modifier.fillMaxWidth(neonHome?.insightWidth ?: 0.86f),
+                                )
+                            }
                             Spacer(Modifier.height(if (tight) 2.dp else if (compact) 3.dp else 6.dp))
                         }
                     }
                 }
             }
-            AnimatedDottedWave(
+            if (!engineMode.isDirect) AnimatedDottedWave(
                 accent = neonHome?.waveStart ?: stateColors.accent,
                 secondary = neonHome?.waveEnd,
                 glowBlurPx = neonHome?.waveGlowBlur ?: 8f,

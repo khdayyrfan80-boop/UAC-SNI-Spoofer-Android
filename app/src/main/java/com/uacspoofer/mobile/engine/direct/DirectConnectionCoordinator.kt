@@ -345,6 +345,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             }
             if (repaired != null) result = repaired
         }
+        DirectVerifyStore.record(result.ok, result.detail)
         if (result.ok) {
             if (settings.learnRoutes && sessionNetwork != null && sessionNetwork == memory.network()) {
                 selectedDns?.let { memory.remember(sessionNetwork, dnsKey, it.resolver.id) }
