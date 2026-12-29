@@ -201,10 +201,10 @@ internal fun EngineHomeCard(
         Graph(down, up, tone, latest.downloadBytesPerSecond + latest.uploadBytesPerSecond, motionEnabled)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Tile("Ping", ping?.let { "$it ms" } ?: "\u2014", Modifier.weight(1f))
+            val country = exit?.countryCode?.ifBlank { null }
+                ?: (if (pow) powStatus.exitRegion else status.exitCountryCode).ifBlank { null }
             Tile(
-                "Exit" + (exit?.countryCode?.ifBlank { null }?.let { " \u00B7 $it" }
-                    ?: (if (pow) powStatus.exitRegion else status.exitCountryCode)
-                        .ifBlank { null }?.let { " \u00B7 $it" }.orEmpty()),
+                "Exit" + country?.let { " \u00B7 ${flag(it)}$it" }.orEmpty(),
                 exit?.ipAddress ?: "\u2014",
                 Modifier.weight(1f),
             )
@@ -245,6 +245,13 @@ internal fun EngineHomeCard(
             }
         }
     }
+}
+
+/** Two-letter country code to its flag emoji; empty for anything else. */
+private fun flag(code: String): String {
+    val letters = code.trim().uppercase()
+    if (letters.length != 2 || letters.any { it !in 'A'..'Z' }) return ""
+    return letters.map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }.joinToString("") + " "
 }
 
 @Composable
