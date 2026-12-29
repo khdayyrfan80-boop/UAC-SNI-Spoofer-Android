@@ -203,6 +203,9 @@ internal class DirectWireGuard(private val service: VpnService) {
             .put("scan_mode", scanMode.id)
             .put("direct_retry_skip_ip", excludedCarrierIp)
             .put("direct_preferred_peer", warmPeer)
+            // Both keys are sent by the 2.1.8 app and were missing here.
+            .put("direct_preferred_verified", learned != null)
+            .put("endpoint_discovery", "fresh")
             .apply {
                 if (androidBootstrap) {
                     put("tls_curve_preset", "chrome")
@@ -267,9 +270,10 @@ internal class DirectWireGuard(private val service: VpnService) {
             budgetExpired = ready == null
             collectProgress()
             AppLogRepository.info(LogSource.XRAY, "Direct scan reports received=$scanReports forced_profile=${remembered != null}")
+            // Diagnostics: the core's own first lines show which search path it took.
             DirectNative.lastLog().lineSequence()
-                .filter { "Direct lane" in it || "Direct route search" in it }
-                .toList().takeLast(12)
+                .filter { it.isNotBlank() }
+                .toList().take(40)
                 .forEach { AppLogRepository.debug(LogSource.XRAY, it.take(300)) }
             check(ready == true) {
                 if (budgetExpired) "Direct carrier startup budget expired"
