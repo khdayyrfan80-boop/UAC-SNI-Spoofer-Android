@@ -835,6 +835,7 @@ private fun HomeScreenContent(
     val context = LocalContext.current.applicationContext
     val engineStore = remember(context) { EngineModeStore.get(context) }
     val engineMode by engineStore.mode.collectAsStateWithLifecycle()
+    PowRoutesPanel(connecting = state == ConnectionState.CONNECTING && engineMode.isPow)
     val guideStore = remember(context) { HomeGuideStore.get(context) }
     val drawerOpen = LocalDrawerOpen.current
     var engineSeen by remember { mutableStateOf(guideStore.engineSeen()) }

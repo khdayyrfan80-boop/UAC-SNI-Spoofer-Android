@@ -149,6 +149,10 @@ object AetherNative {
 
     fun isRunning(): Boolean = loaded && nativeIsRunning()
 
+    fun confirmAutoRoute() {
+        if (loaded) nativeConfirmAutoRoute()
+    }
+
     fun isReady(): Boolean = loaded && nativeIsReady()
 
     fun lastError(): String = if (available) nativeLastError() else unavailableReason
@@ -181,4 +185,5 @@ object AetherNative {
     @JvmStatic private external fun nativeLastLog(): String
     @JvmStatic private external fun nativeAttach(service: VpnService)
     @JvmStatic private external fun nativeDetach()
+    @JvmStatic private external fun nativeConfirmAutoRoute()
 }

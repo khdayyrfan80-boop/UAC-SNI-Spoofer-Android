@@ -22,7 +22,7 @@ if(EXISTS "${AETHER_SO}")
         "-Wl,-z,max-page-size=16384"
         "-Wl,-z,common-page-size=16384")
     find_library(log-lib log)
-    target_link_libraries(aether_jni aether ${log-lib})
+    target_link_libraries(aether_jni aether ${log-lib} ${CMAKE_DL_LIBS})
 endif()
 
 set(DIRECT_SO "${UAC_JNI_LIBS}/${ANDROID_ABI}/libDirect.so")

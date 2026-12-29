@@ -1,3 +1,4 @@
+#include <dlfcn.h>
 #include <jni.h>
 
 #include <mutex>
@@ -213,6 +214,16 @@ Java_com_uacspoofer_mobile_engine_pow_AetherNative_nativeDetach(JNIEnv* env, job
     g_service = nullptr;
     g_protect_socket = nullptr;
     g_on_event = nullptr;
+}
+
+// Looked up at run time: only the newer core has this symbol.
+extern "C" JNIEXPORT void JNICALL
+Java_com_uacspoofer_mobile_engine_pow_AetherNative_nativeConfirmAutoRoute(JNIEnv*, jobject) {
+    void* core = dlopen("libaether.so", RTLD_NOW | RTLD_NOLOAD);
+    if (core == nullptr) return;
+    auto confirm = reinterpret_cast<void (*)()>(dlsym(core, "aether_confirm_auto_route"));
+    if (confirm != nullptr) confirm();
+    dlclose(core);
 }
 
 JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {

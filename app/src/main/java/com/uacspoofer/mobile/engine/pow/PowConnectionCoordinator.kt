@@ -231,6 +231,7 @@ class PowConnectionCoordinator(
         PowSocksConnectOnly.setDomesticDirect(iranOn)
         PowDnsWarm.resetSchedule()
         stopRequested.set(false)
+        PowAutoStore.clear()
         sessionGeneration.incrementAndGet()
         txBytes.set(0L)
         rxBytes.set(0L)
@@ -375,6 +376,7 @@ class PowConnectionCoordinator(
                     directPsiphon -> "UAC PoW ready · Tunnel VPN through Psiphon"
                     else -> "UAC PoW ready · Tunnel VPN through Psiphon over WARP"
                 }
+                confirmAutoRoute()
                 PowStatusStore.update(PowPhase.CONNECTED, 100, ready, outerLabel = outerName)
                 AppLogRepository.success(LogSource.POW, ready)
                 if (!warpOnly && currentSettings.psiphonStrategy != "auto") {
@@ -680,6 +682,7 @@ class PowConnectionCoordinator(
             directPsiphon -> "UAC PoW ready · Tunnel VPN through Psiphon"
             else -> "UAC PoW ready · Tunnel VPN through Psiphon over WARP"
         }
+        confirmAutoRoute()
         PowStatusStore.update(PowPhase.CONNECTED, 100, ready, outerLabel = outer)
         notificationSink?.invoke(true)
         startSessionWatch()
@@ -788,6 +791,9 @@ class PowConnectionCoordinator(
             "status" -> when (event.optString("status")) {
                 "sni_check", "sni_ready", "sni_retry", "sni_failed", "sni_manual" -> if (!stopRequested.get()) {
                     PowStatusStore.sni(event.optString("status"), event.optString("detail", ""))
+                }
+                "pow_auto_begin", "pow_xhope_begin", "pow_auto_route", "pow_scan" -> if (!stopRequested.get()) {
+                    PowAutoStore.onEvent(event.optString("status"), event.optString("detail"))
                 }
                 "connected" -> if (!stopRequested.get()) masquePath.reportReady()
                 "starting", "connecting" -> masquePath.reportUnavailable()
@@ -1088,6 +1094,11 @@ class PowConnectionCoordinator(
         }
         if (outerThread === thread) outerThread = null
         return true
+    }
+
+    /** Tells the core to keep the winning route and stop the rest of the race. */
+    private fun confirmAutoRoute() {
+        if (currentSettings.linkRecipe == PowCoreConfig.RECIPE_AUTO) AetherNative.confirmAutoRoute()
     }
 
     private fun openDeviceTun(
