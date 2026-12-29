@@ -47,6 +47,11 @@ import com.uacspoofer.mobile.engine.pow.PowLiveExit
 import com.uacspoofer.mobile.engine.pow.PowStatusStore
 import com.uacspoofer.mobile.engine.direct.DirectLaneStore
 import com.uacspoofer.mobile.engine.direct.DirectStatusStore
+import com.uacspoofer.mobile.engine.tor.TorEngineStore
+import com.uacspoofer.mobile.engine.tor.TorFlowStageId
+import com.uacspoofer.mobile.engine.tor.TorLiveFlow
+import com.uacspoofer.mobile.profiles.ProfileStore
+import com.uacspoofer.mobile.profiles.ProxyProfile
 import com.uacspoofer.mobile.vpn.ExitIpInfoRepository
 import com.uacspoofer.mobile.vpn.LivePing
 import com.uacspoofer.mobile.vpn.TrafficStatsStore
@@ -63,7 +68,7 @@ internal fun engineCardColor(engine: EngineMode) = when (engine) {
     EngineMode.UAC_DIRECT -> Color(0xFFF5C451)
     EngineMode.UAC_POW -> Color(0xFFB794F6)
     EngineMode.TOR_WEBTUNNEL -> Color(0xFF60A5FA)
-    EngineMode.XRAY_CF -> Color(0xFF4ADE80)
+    EngineMode.XRAY_CF -> Color(0xFFF87171)
 }
 
 private fun amount(bytes: Long): String = when {
@@ -73,18 +78,25 @@ private fun amount(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
-/** Home card for Direct and PoW: replaces the traffic boxes, the slogan card and the dotted wave. */
+/** Home card for every engine: replaces the traffic boxes, the slogan card and the dotted wave. */
 @Composable
 internal fun EngineHomeCard(
     engine: EngineMode,
     state: ConnectionState,
-    profileId: String,
+    profile: ProxyProfile,
     motionEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current.applicationContext
     val pow = engine == EngineMode.UAC_POW
-    val title = if (pow) "UAC PoW" else "UAC Direct"
+    val tor = engine.isTor
+    val xray = engine.isXray
+    val title = when (engine) {
+        EngineMode.UAC_POW -> "UAC PoW"
+        EngineMode.UAC_DIRECT -> "UAC Direct"
+        EngineMode.TOR_WEBTUNNEL -> "Tor"
+        EngineMode.XRAY_CF -> "Xray"
+    }
     val tone = engineCardColor(engine)
     val connected = state == ConnectionState.CONNECTED
     val directLanes by DirectLaneStore.lanes.collectAsStateWithLifecycle()
@@ -94,12 +106,24 @@ internal fun EngineHomeCard(
     val warpOnly by PowLiveExit.warpOnlyState.collectAsStateWithLifecycle()
     val powStore = remember(context) { PowEngineStore.get(context) }
     val powSettings by powStore.settings.collectAsStateWithLifecycle()
+    val torStore = remember(context) { TorEngineStore.get(context) }
+    val torSettings by torStore.settings.collectAsStateWithLifecycle()
+    val torFlow by TorLiveFlow.snapshot.collectAsStateWithLifecycle()
+    val profileStore = remember(context) { ProfileStore(context) }
+    // With automatic selection the running config can differ from the selected one.
+    val running = remember(state, profile.id) {
+        if (xray && state == ConnectionState.CONNECTED) profileStore.activeProfile() ?: profile else profile
+    }
+    val bridge = torFlow.stages[TorFlowStageId.CIRCUITS]?.detail.orEmpty()
     val laneId: String?
     val address: String
     if (pow) {
         val lane = powLanes.firstOrNull { it.state == "selected" }
         laneId = lane?.id
         address = lane?.peer.orEmpty()
+    } else if (tor || xray) {
+        laneId = null
+        address = if (xray) "${running.serverHost}:${running.serverPort}" else ""
     } else {
         val lane = directLanes.values.firstOrNull { it.state == "selected" }
         laneId = lane?.id
@@ -111,7 +135,12 @@ internal fun EngineHomeCard(
         "h3_scout", "h3_v4" -> "H3 Scout"
         "xhope" -> "XHope"
         "wireguard_c6", "wg_c6" -> "WireGuard C6"
-        else -> if (pow) powStatus.outerLabel.ifBlank { null } else null
+        else -> when {
+            pow -> powStatus.outerLabel.ifBlank { null }
+            tor -> bridge.ifBlank { null }
+            xray -> running.name.ifBlank { null }
+            else -> null
+        }
     }
     val shape = RoundedCornerShape(22.dp)
     val frame = modifier
@@ -136,13 +165,18 @@ internal fun EngineHomeCard(
     val check by DirectVerifyStore.check.collectAsStateWithLifecycle()
     val exitRepository = remember(context) { ExitIpInfoRepository.get(context) }
     val exitState by exitRepository.state.collectAsStateWithLifecycle()
+    val profileId = profile.id
     val lookupId = ExitIpInfoRepository.lookupId(
         profileId,
-        torEngine = false,
-        exitCountryCode = if (pow && !warpOnly) powSettings.exitCountryCode else "",
+        torEngine = tor,
+        exitCountryCode = when {
+            tor -> torSettings.exitCountryCode
+            pow && !warpOnly -> powSettings.exitCountryCode
+            else -> ""
+        },
         powEngine = pow,
         powWarpOnly = pow && warpOnly,
-        directModeKey = status.exitLookupKey.takeIf { !pow },
+        directModeKey = status.exitLookupKey.takeIf { engine.isDirect },
     )
     val exit = exitState.info.takeIf { exitState.profileId == lookupId }
 
@@ -198,18 +232,41 @@ internal fun EngineHomeCard(
             Speed("\u2193 Download", traffic.downloadBytesPerSecond, traffic.downloadBytes, tone, Modifier.weight(1f))
             Speed("\u2191 Upload", traffic.uploadBytesPerSecond, traffic.uploadBytes, green, Modifier.weight(1f))
         }
-        Graph(down, up, tone, latest.downloadBytesPerSecond + latest.uploadBytesPerSecond, motionEnabled)
+        Graph(down, up, tone, traffic.downloadBytesPerSecond + traffic.uploadBytesPerSecond, motionEnabled, xray, ping)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Tile("Ping", ping?.let { "$it ms" } ?: "\u2014", Modifier.weight(1f))
             val country = exit?.countryCode?.ifBlank { null }
-                ?: (if (pow) powStatus.exitRegion else status.exitCountryCode).ifBlank { null }
+                ?: when {
+                    pow -> powStatus.exitRegion
+                    engine.isDirect -> status.exitCountryCode
+                    else -> ""
+                }.ifBlank { null }
             Tile(
                 "Exit" + country?.let { " \u00B7 ${flag(it)}$it" }.orEmpty(),
                 exit?.ipAddress ?: "\u2014",
                 Modifier.weight(1f),
             )
         }
-        if (pow) {
+        if (tor || xray) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (tor) {
+                    Tile("Bridge", bridge.ifBlank { "\u2014" }, Modifier.weight(1f))
+                    Tile(
+                        "Exit choice",
+                        torSettings.exitCountryCode.ifBlank { "Auto" }.uppercase(),
+                        Modifier.weight(1f),
+                    )
+                } else {
+                    Tile(
+                        "Protocol",
+                        listOf(running.protocol.name, running.network, running.security)
+                            .filter { it.isNotBlank() }.joinToString(" \u00B7 ").uppercase(),
+                        Modifier.weight(1f),
+                    )
+                    Tile("SNI", running.sni.ifBlank { "\u2014" }, Modifier.weight(1f))
+                }
+            }
+        } else if (pow) {
             // PoW has two layers: the outer WARP tunnel and Psiphon inside it.
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Tile(
@@ -273,8 +330,29 @@ private fun Tile(label: String, value: String, modifier: Modifier) {
 
 /** Speed history with dots behind it; the dots move faster when more real traffic flows. */
 @Composable
-private fun Graph(down: List<Long>, up: List<Long>, tone: Color, rate: Long, motionEnabled: Boolean) {
+private fun Graph(
+    down: List<Long>,
+    up: List<Long>,
+    tone: Color,
+    rate: Long,
+    motionEnabled: Boolean,
+    lightning: Boolean,
+    ping: Long?,
+) {
     val speed by rememberUpdatedState(rate)
+    // 0..1 from real numbers: mostly speed, plus how low the ping is.
+    val speedLevel = if (rate > 1_024) (kotlin.math.ln(rate / 1024.0) / kotlin.math.ln(4096.0)).coerceIn(0.0, 1.0) else 0.0
+    val pingLevel = if (ping != null) ((1_000 - ping) / 900.0).coerceIn(0.0, 1.0) else 0.0
+    val energy = (0.65 * speedLevel + 0.35 * pingLevel).toFloat()
+    var seed by remember { mutableStateOf(1) }
+    if (lightning) {
+        LaunchedEffect(motionEnabled) {
+            while (motionEnabled) {
+                delay(120)
+                seed++
+            }
+        }
+    }
     var shift by remember { mutableStateOf(0f) }
     LaunchedEffect(motionEnabled) {
         if (!motionEnabled) return@LaunchedEffect
@@ -290,8 +368,8 @@ private fun Graph(down: List<Long>, up: List<Long>, tone: Color, rate: Long, mot
             }
         }
     }
-    Canvas(Modifier.fillMaxWidth().height(46.dp).clipToBounds()) {
-        repeat(36) { i ->
+    Canvas(Modifier.fillMaxWidth().height(if (lightning) 64.dp else 46.dp).clipToBounds()) {
+        if (lightning) bolts(energy, seed, tone) else repeat(36) { i ->
             val x = ((i * 0.618f + shift) % 1f) * size.width
             val y = size.height * (0.55f + 0.42f * ((i * 0.377f) % 1f))
             drawCircle(tone.copy(alpha = 0.5f), radius = (1 + i % 2).dp.toPx(), center = Offset(x, y))
@@ -299,6 +377,34 @@ private fun Graph(down: List<Long>, up: List<Long>, tone: Color, rate: Long, mot
         val top = maxOf(down.maxOrNull() ?: 0L, up.maxOrNull() ?: 0L, 10_240L).toFloat()
         line(down, top, tone)
         line(up, top, green)
+    }
+}
+
+/** Electric arcs: more energy means longer, more numerous and more branched bolts. */
+private fun DrawScope.bolts(energy: Float, seed: Int, tone: Color) {
+    if (energy <= 0f) return
+    val random = java.util.Random(seed.toLong())
+    val reach = size.width * (0.2f + 0.8f * energy)
+    val start = (size.width - reach) / 2f
+    repeat(1 + (energy * 3).toInt()) { bolt ->
+        val path = Path()
+        var x = start
+        var y = size.height * (0.3f + 0.4f * random.nextFloat())
+        path.moveTo(x, y)
+        val steps = 14
+        for (step in 1..steps) {
+            x = start + reach * step / steps
+            y = (y + (random.nextFloat() - 0.5f) * size.height * (0.25f + 0.45f * energy))
+                .coerceIn(2f, size.height - 2f)
+            path.lineTo(x, y)
+            if (random.nextFloat() < energy * 0.3f) {
+                val end = Offset(x + 18.dp.toPx() * random.nextFloat(), y + (random.nextFloat() - 0.5f) * size.height * 0.7f)
+                drawLine(tone.copy(alpha = 0.45f), Offset(x, y), end, strokeWidth = 1.dp.toPx())
+            }
+        }
+        val strength = if (bolt == 0) 1f else 0.5f
+        drawPath(path, tone.copy(alpha = 0.2f * strength), style = Stroke(width = (4f + 5f * energy).dp.toPx()))
+        drawPath(path, Color.White.copy(alpha = 0.65f * strength), style = Stroke(width = 1.dp.toPx()))
     }
 }
 

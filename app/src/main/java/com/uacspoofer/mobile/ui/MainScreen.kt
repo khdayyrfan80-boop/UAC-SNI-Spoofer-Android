@@ -1042,54 +1042,18 @@ private fun HomeScreenContent(
                                 }
                             }
                             Spacer(Modifier.height(if (compact) 6.dp else 9.dp))
-                            if (engineMode.isDirect || engineMode.isPow) {
-                                EngineHomeCard(
-                                    engine = engineMode,
-                                    state = state,
-                                    profileId = profile.id,
-                                    motionEnabled = motionEnabled,
-                                    modifier = Modifier.fillMaxWidth(0.92f),
-                                )
-                            } else {
-                                TrafficStatsRow(
-                                    accent = stateColors.accent,
-                                    compact = compact,
-                                    modifier = Modifier.fillMaxWidth(neonHome?.trafficWidth ?: 0.86f),
-                                )
-                                Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
-                                ConnectionAwareFeatureCard(
-                                    state = state,
-                                    profile = profile,
-                                    accent = stateColors.accent,
-                                    compact = compact,
-                                    modifier = Modifier.fillMaxWidth(neonHome?.insightWidth ?: 0.86f),
-                                )
-                            }
+                            EngineHomeCard(
+                                engine = engineMode,
+                                state = state,
+                                profile = profile,
+                                motionEnabled = motionEnabled,
+                                modifier = Modifier.fillMaxWidth(0.92f),
+                            )
                             Spacer(Modifier.height(if (tight) 2.dp else if (compact) 3.dp else 6.dp))
                         }
                     }
                 }
             }
-            if (!engineMode.isDirect && !engineMode.isPow) AnimatedDottedWave(
-                accent = neonHome?.waveStart ?: stateColors.accent,
-                secondary = neonHome?.waveEnd,
-                glowBlurPx = neonHome?.waveGlowBlur ?: 8f,
-                glowAlpha = neonHome?.waveGlowAlpha ?: 0.72f,
-                motionEnabled = motionEnabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(
-                        if (neonHome == null) {
-                            if (tight) 14.dp else if (compact) 22.dp else 32.dp
-                        } else if (tight) {
-                            neonDp(true, 32f, 14f, neonHome.waveHeight)
-                        } else {
-                            neonDp(compact, 32f, 22f, neonHome.waveHeight)
-                        },
-                    )
-                    .then(if (neonHome != null) Modifier.graphicsLayer { alpha = neonHome.waveAlpha } else Modifier)
-                    .clip(RectangleShape),
-            )
         }
         if (showGuide) {
             val step = checkNotNull(guideStep)
