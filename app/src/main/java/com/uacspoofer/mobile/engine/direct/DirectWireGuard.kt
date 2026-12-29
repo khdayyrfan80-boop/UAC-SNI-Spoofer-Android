@@ -210,6 +210,8 @@ internal class DirectWireGuard(private val service: VpnService) {
                     put("h2_socket_tuning", true)
                 }
             }
+            // The 2.1.8 app tells the core which address families to race.
+            .apply { network?.let { put("ip_scan", if (it.hasIpv6) "both" else "v4") } }
             .put("listen", "127.0.0.1:$port")
             .put("h2_fragmentation", fragmentation)
             .put("api_camo", "auto")
@@ -220,6 +222,7 @@ internal class DirectWireGuard(private val service: VpnService) {
             DirectNative.attach(service)
             val baseline = DirectNative.lastLog()
             DirectStatusStore.beginIpScan()
+            DirectLaneStore.clear()
             val newWorker = Thread({ DirectNative.startProxy(config.toString()) }, "direct-wireguard")
             worker = newWorker
             nativeWorker = newWorker
@@ -235,6 +238,7 @@ internal class DirectWireGuard(private val service: VpnService) {
         }
         var lastLog = previousLog
         fun collectProgress() {
+            DirectLaneStore.apply(DirectNative.takeScan())
             val log = DirectNative.lastLog()
             if (log == lastLog) return
             lastLog = log

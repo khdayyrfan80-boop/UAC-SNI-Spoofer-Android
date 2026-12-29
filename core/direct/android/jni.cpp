@@ -4,6 +4,7 @@
 // Additional terms: core/direct/NOTICE.md (repository root; AGPL-3.0 sections 7(b), 7(c)).
 // Third-party rights and attributions are preserved.
 
+#include <dlfcn.h>
 #include <jni.h>
 
 #include <mutex>
@@ -122,4 +123,21 @@ Java_com_uacspoofer_mobile_engine_direct_DirectNative_nativeSetIdle(JNIEnv*, jcl
 extern "C" JNIEXPORT jint JNICALL
 Java_com_uacspoofer_mobile_engine_direct_DirectNative_nativeGateStack(JNIEnv*, jclass, jint fd, jint addr, jint mtu, jint port) {
     return direct_gate_stack(fd, static_cast<unsigned int>(addr), mtu, port);
+}
+
+// Looked up at run time: only the newer core exports this symbol.
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_uacspoofer_mobile_engine_direct_DirectNative_nativeTakeScan(JNIEnv* env, jclass) {
+    const char* report = "";
+    void* core = dlopen("libDirect.so", RTLD_NOW | RTLD_NOLOAD);
+    if (core != nullptr) {
+        auto take = reinterpret_cast<const char* (*)()>(dlsym(core, "direct_take_scan"));
+        if (take != nullptr) {
+            const char* value = take();
+            if (value != nullptr) report = value;
+        }
+    }
+    jstring result = env->NewStringUTF(report);
+    if (core != nullptr) dlclose(core);
+    return result;
 }

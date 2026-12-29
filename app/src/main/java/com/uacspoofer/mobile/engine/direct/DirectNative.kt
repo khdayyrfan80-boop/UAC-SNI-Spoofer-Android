@@ -42,6 +42,9 @@ internal object DirectNative {
     fun lastError(): String = nativeLastError()
     fun lastLog(): String = nativeLastLog()
 
+    /** New route reports since the previous call; empty on cores that do not report. */
+    fun takeScan(): String = nativeTakeScan()
+
     @JvmStatic private external fun nativeAttach(service: VpnService)
     @JvmStatic private external fun nativeDetach()
     @JvmStatic private external fun nativeStart(config: String): Int
@@ -50,4 +53,5 @@ internal object DirectNative {
     @JvmStatic private external fun nativeIsReady(): Boolean
     @JvmStatic private external fun nativeLastError(): String
     @JvmStatic private external fun nativeLastLog(): String
+    @JvmStatic private external fun nativeTakeScan(): String
 }

@@ -33,5 +33,5 @@ if(EXISTS "${DIRECT_SO}")
     target_link_options(direct_jni PRIVATE
         "-Wl,-z,max-page-size=16384"
         "-Wl,-z,common-page-size=16384")
-    target_link_libraries(direct_jni PRIVATE Direct)
+    target_link_libraries(direct_jni PRIVATE Direct ${CMAKE_DL_LIBS})
 endif()

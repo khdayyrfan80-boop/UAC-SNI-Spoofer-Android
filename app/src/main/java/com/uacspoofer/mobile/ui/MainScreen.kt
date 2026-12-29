@@ -568,7 +568,17 @@ fun MainScreen(
                         .zIndex(30f),
                 )
             }
-            if (selectedDestination == DrawerDestination.HOME && !engineMode.isPow) {
+            if (selectedDestination == DrawerDestination.HOME && engineMode.isDirect) {
+                DirectRoutesPanel(
+                    state = state,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(WindowInsets.safeDrawing.asPaddingValues())
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .zIndex(30f),
+                )
+            }
+            if (selectedDestination == DrawerDestination.HOME && !engineMode.isPow && !engineMode.isDirect) {
                 ConnectProgressOverlay(
                     state = state,
                     engine = when {
