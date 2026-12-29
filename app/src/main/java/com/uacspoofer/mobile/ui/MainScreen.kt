@@ -1042,8 +1042,9 @@ private fun HomeScreenContent(
                                 }
                             }
                             Spacer(Modifier.height(if (compact) 6.dp else 9.dp))
-                            if (engineMode.isDirect) {
-                                DirectHomeCard(
+                            if (engineMode.isDirect || engineMode.isPow) {
+                                EngineHomeCard(
+                                    engine = engineMode,
                                     state = state,
                                     profileId = profile.id,
                                     motionEnabled = motionEnabled,
@@ -1069,7 +1070,7 @@ private fun HomeScreenContent(
                     }
                 }
             }
-            if (!engineMode.isDirect) AnimatedDottedWave(
+            if (!engineMode.isDirect && !engineMode.isPow) AnimatedDottedWave(
                 accent = neonHome?.waveStart ?: stateColors.accent,
                 secondary = neonHome?.waveEnd,
                 glowBlurPx = neonHome?.waveGlowBlur ?: 8f,

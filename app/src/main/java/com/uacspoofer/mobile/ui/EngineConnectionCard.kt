@@ -41,6 +41,10 @@ import com.uacspoofer.mobile.core.ConnectionState
 import com.uacspoofer.mobile.core.ConnectionStateStore
 import com.uacspoofer.mobile.engine.EngineMode
 import com.uacspoofer.mobile.engine.direct.DirectVerifyStore
+import com.uacspoofer.mobile.engine.pow.PowAutoStore
+import com.uacspoofer.mobile.engine.pow.PowEngineStore
+import com.uacspoofer.mobile.engine.pow.PowLiveExit
+import com.uacspoofer.mobile.engine.pow.PowStatusStore
 import com.uacspoofer.mobile.engine.direct.DirectLaneStore
 import com.uacspoofer.mobile.engine.direct.DirectStatusStore
 import com.uacspoofer.mobile.vpn.ExitIpInfoRepository
@@ -69,26 +73,45 @@ private fun amount(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
-/** UAC Direct home card: replaces the traffic boxes, the slogan card and the dotted wave. */
+/** Home card for Direct and PoW: replaces the traffic boxes, the slogan card and the dotted wave. */
 @Composable
-internal fun DirectHomeCard(
+internal fun EngineHomeCard(
+    engine: EngineMode,
     state: ConnectionState,
     profileId: String,
     motionEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current.applicationContext
-    val tone = engineCardColor(EngineMode.UAC_DIRECT)
+    val pow = engine == EngineMode.UAC_POW
+    val title = if (pow) "UAC PoW" else "UAC Direct"
+    val tone = engineCardColor(engine)
     val connected = state == ConnectionState.CONNECTED
-    val lanes by DirectLaneStore.lanes.collectAsStateWithLifecycle()
-    val route = lanes.values.firstOrNull { it.state == "selected" }
-    val routeName = when (route?.id) {
+    val directLanes by DirectLaneStore.lanes.collectAsStateWithLifecycle()
+    val powLanes by PowAutoStore.lanes.collectAsStateWithLifecycle()
+    val powStatus by PowStatusStore.status.collectAsStateWithLifecycle()
+    val powPath by PowLiveExit.path.collectAsStateWithLifecycle()
+    val warpOnly by PowLiveExit.warpOnlyState.collectAsStateWithLifecycle()
+    val powStore = remember(context) { PowEngineStore.get(context) }
+    val powSettings by powStore.settings.collectAsStateWithLifecycle()
+    val laneId: String?
+    val address: String
+    if (pow) {
+        val lane = powLanes.firstOrNull { it.state == "selected" }
+        laneId = lane?.id
+        address = lane?.peer.orEmpty()
+    } else {
+        val lane = directLanes.values.firstOrNull { it.state == "selected" }
+        laneId = lane?.id
+        address = lane?.route.orEmpty()
+    }
+    val routeName = when (laneId) {
         "h2_v4" -> "H2 \u00B7 IPv4"
         "h2_v6" -> "H2 \u00B7 IPv6"
-        "h3_scout" -> "H3 Scout"
+        "h3_scout", "h3_v4" -> "H3 Scout"
         "xhope" -> "XHope"
-        "wireguard_c6" -> "WireGuard C6"
-        else -> null
+        "wireguard_c6", "wg_c6" -> "WireGuard C6"
+        else -> if (pow) powStatus.outerLabel.ifBlank { null } else null
     }
     val shape = RoundedCornerShape(22.dp)
     val frame = modifier
@@ -98,9 +121,9 @@ internal fun DirectHomeCard(
 
     if (!connected) {
         Column(frame, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("UAC Direct", color = tone, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = tone, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Text(
-                if (routeName != null) "Last route: $routeName  ${route?.route.orEmpty()}" else "Not connected",
+                if (routeName != null) "Last route: $routeName  $address" else "Not connected",
                 color = grey, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -116,10 +139,10 @@ internal fun DirectHomeCard(
     val lookupId = ExitIpInfoRepository.lookupId(
         profileId,
         torEngine = false,
-        exitCountryCode = "",
-        powEngine = false,
-        powWarpOnly = false,
-        directModeKey = status.exitLookupKey,
+        exitCountryCode = if (pow && !warpOnly) powSettings.exitCountryCode else "",
+        powEngine = pow,
+        powWarpOnly = pow && warpOnly,
+        directModeKey = status.exitLookupKey.takeIf { !pow },
     )
     val exit = exitState.info.takeIf { exitState.profileId == lookupId }
 
@@ -148,7 +171,9 @@ internal fun DirectHomeCard(
     }
     LaunchedEffect(Unit) {
         while (true) {
-            ping = withContext(Dispatchers.IO) { runCatching { LivePing.measure(context) }.getOrNull() }
+            if (!LivePing.shouldDefer(context)) {
+                ping = withContext(Dispatchers.IO) { runCatching { LivePing.measure(context) }.getOrNull() }
+            }
             delay(LivePing.INTERVAL_MS)
         }
     }
@@ -157,7 +182,7 @@ internal fun DirectHomeCard(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).background(green, CircleShape))
             Text(
-                "  UAC Direct", color = Color.White, fontSize = 14.sp,
+                "  $title", color = Color.White, fontSize = 14.sp,
                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
             )
             Text(
@@ -166,7 +191,7 @@ internal fun DirectHomeCard(
             )
         }
         Text(
-            if (routeName != null) "$routeName  \u00B7  ${route?.route.orEmpty()}" else "Route: \u2014",
+            if (routeName != null) "$routeName  \u00B7  $address" else "Route: \u2014",
             color = grey, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Row(Modifier.fillMaxWidth()) {
@@ -178,28 +203,46 @@ internal fun DirectHomeCard(
             Tile("Ping", ping?.let { "$it ms" } ?: "\u2014", Modifier.weight(1f))
             Tile(
                 "Exit" + (exit?.countryCode?.ifBlank { null }?.let { " \u00B7 $it" }
-                    ?: status.exitCountryCode.ifBlank { null }?.let { " \u00B7 $it" }.orEmpty()),
+                    ?: (if (pow) powStatus.exitRegion else status.exitCountryCode)
+                        .ifBlank { null }?.let { " \u00B7 $it" }.orEmpty()),
                 exit?.ipAddress ?: "\u2014",
                 Modifier.weight(1f),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Tile(
-                "DNS" + status.selectedDnsLabel?.let { " \u00B7 $it" }.orEmpty(),
-                status.selectedDnsLatencyMs?.let { "$it ms" } ?: "\u2014",
-                Modifier.weight(1f),
-            )
-            val result = check
-            Tile(
-                "Internet check",
-                when {
-                    result == null -> "\u2014"
-                    !result.passed -> "Failed"
-                    result.httpsMs != null -> "Passed \u00B7 ${result.httpsMs} ms"
-                    else -> "Passed"
-                },
-                Modifier.weight(1f),
-            )
+        if (pow) {
+            // PoW has two layers: the outer WARP tunnel and Psiphon inside it.
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Tile(
+                    "Outer layer",
+                    listOf(powPath.outerProtocol, powPath.outerTransport)
+                        .filter { it.isNotBlank() }.joinToString(" \u00B7 ").uppercase().ifBlank { "\u2014" },
+                    Modifier.weight(1f),
+                )
+                Tile(
+                    "Psiphon",
+                    if (warpOnly) "Off (WARP only)" else powPath.psiphonProtocol.ifBlank { "\u2014" },
+                    Modifier.weight(1f),
+                )
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Tile(
+                    "DNS" + status.selectedDnsLabel?.let { " \u00B7 $it" }.orEmpty(),
+                    status.selectedDnsLatencyMs?.let { "$it ms" } ?: "\u2014",
+                    Modifier.weight(1f),
+                )
+                val result = check
+                Tile(
+                    "Internet check",
+                    when {
+                        result == null -> "\u2014"
+                        !result.passed -> "Failed"
+                        result.httpsMs != null -> "Passed \u00B7 ${result.httpsMs} ms"
+                        else -> "Passed"
+                    },
+                    Modifier.weight(1f),
+                )
+            }
         }
     }
 }
