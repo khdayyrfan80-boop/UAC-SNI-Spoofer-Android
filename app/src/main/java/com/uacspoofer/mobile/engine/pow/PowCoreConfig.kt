@@ -102,6 +102,8 @@ object PowCoreConfig {
             settings.linkRecipe == RECIPE_MASQUE_H3_EXPERIMENTAL -> NATIVE_H3_EXPERIMENTAL
             else -> plan.masqueTransport
         })
+        // 2.1.8 core: test H2/H3/XHope/C6 routes in parallel when the recipe is Automatic.
+        put("pow_masque_auto", protocol == "masque" && settings.linkRecipe == RECIPE_AUTO)
         if (protocol == "masque" && plan.masqueTransport == "h2") {
             val sni = settings.validated().masqueH2Sni
             put("pow_h2_sni", sni)
