@@ -128,11 +128,13 @@ Java_com_uacspoofer_mobile_engine_direct_DirectNative_nativeGateStack(JNIEnv*, j
 // Looked up at run time: only the newer core exports this symbol.
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_uacspoofer_mobile_engine_direct_DirectNative_nativeTakeScan(JNIEnv* env, jclass) {
-    const char* report = "";
+    const char* report = "!core-not-loaded";
     void* core = dlopen("libDirect.so", RTLD_NOW | RTLD_NOLOAD);
     if (core != nullptr) {
         auto take = reinterpret_cast<const char* (*)()>(dlsym(core, "direct_take_scan"));
+        report = "!symbol-missing";
         if (take != nullptr) {
+            report = "";
             const char* value = take();
             if (value != nullptr) report = value;
         }

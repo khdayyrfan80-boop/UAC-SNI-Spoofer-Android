@@ -237,8 +237,14 @@ internal class DirectWireGuard(private val service: VpnService) {
             newWorker to baseline
         }
         var lastLog = previousLog
+        var scanReports = 0
         fun collectProgress() {
-            DirectLaneStore.apply(DirectNative.takeScan())
+            val report = DirectNative.takeScan()
+            DirectLaneStore.apply(report)
+            // Diagnostics: show in the app log exactly what the core sends to the route panel.
+            if (report.isNotBlank() && scanReports++ < 12) {
+                AppLogRepository.debug(LogSource.XRAY, "Direct scan report: ${report.take(300)}")
+            }
             val log = DirectNative.lastLog()
             if (log == lastLog) return
             lastLog = log
@@ -259,6 +265,11 @@ internal class DirectWireGuard(private val service: VpnService) {
             }
             budgetExpired = ready == null
             collectProgress()
+            AppLogRepository.info(LogSource.XRAY, "Direct scan reports received=$scanReports forced_profile=${remembered != null}")
+            DirectNative.lastLog().lineSequence()
+                .filter { "Direct lane" in it || "Direct route search" in it }
+                .toList().takeLast(12)
+                .forEach { AppLogRepository.debug(LogSource.XRAY, it.take(300)) }
             check(ready == true) {
                 if (budgetExpired) "Direct carrier startup budget expired"
                 else DirectNative.lastError().ifBlank { "WireGuard over Direct did not become ready" }
