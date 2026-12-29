@@ -90,8 +90,12 @@ object PowCoreConfig {
         put("listen", "127.0.0.1:$CHAIN_SOCKS_PORT")
         put("scan_mode", scanMode)
         val plan = outerPlan(settings, mci)
-        put("ip_scan", ipScanFor(settings, plan, protocol))
-        put("ip_scan_strict", ipScanStrict(settings, protocol))
+        // Automatic races IPv4 and IPv6 itself; a forced IP family (e.g. left by Pilot) would stop the race.
+        val ipSettings = if (settings.linkRecipe == RECIPE_AUTO) {
+            settings.copy(masqueIpVersion = PowEngineSettings.MASQUE_IP_AUTO)
+        } else settings
+        put("ip_scan", ipScanFor(ipSettings, plan, protocol))
+        put("ip_scan_strict", ipScanStrict(ipSettings, protocol))
         put("endpoint_cache_path", masqueCachePath(context).absolutePath)
         put(
             "endpoint_discovery",
