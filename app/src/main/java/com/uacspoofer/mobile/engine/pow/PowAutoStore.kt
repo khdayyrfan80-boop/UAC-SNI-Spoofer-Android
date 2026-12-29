@@ -15,6 +15,7 @@ data class PowLane(
     val total: Int = 0,
     val ok: Int = 0,
     val ms: Long = 0,
+    val failures: Int = 0,
 )
 
 object PowAutoStore {
@@ -33,8 +34,10 @@ object PowAutoStore {
             "pow_xhope_begin" -> change("xhope") { it }
             "pow_auto_route" -> parse(detail)?.let { json ->
                 change(json.optString("lane")) { lane ->
+                    val next = json.optString("state").ifBlank { lane.state }
                     lane.copy(
-                        state = json.optString("state").ifBlank { lane.state },
+                        state = next,
+                        failures = lane.failures + if (next == "failed" && lane.state != "failed") 1 else 0,
                         peer = text(json, "peer").ifBlank { lane.peer },
                     )
                 }

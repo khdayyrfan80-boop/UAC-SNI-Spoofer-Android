@@ -556,7 +556,19 @@ fun MainScreen(
                         },
                     )
             }
-            if (selectedDestination == DrawerDestination.HOME) {
+            if (selectedDestination == DrawerDestination.HOME && engineMode.isPow) {
+                // PoW has its own panel, so the generic progress card is not drawn over it.
+                PowRoutesPanel(
+                    state = state,
+                    onOpenDetails = { connectFlowVisible = true },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(WindowInsets.safeDrawing.asPaddingValues())
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .zIndex(30f),
+                )
+            }
+            if (selectedDestination == DrawerDestination.HOME && !engineMode.isPow) {
                 ConnectProgressOverlay(
                     state = state,
                     engine = when {
@@ -836,7 +848,6 @@ private fun HomeScreenContent(
     val engineStore = remember(context) { EngineModeStore.get(context) }
     val engineMode by engineStore.mode.collectAsStateWithLifecycle()
     CrashReportDialog()
-    PowRoutesPanel(connecting = state == ConnectionState.CONNECTING && engineMode.isPow)
     val guideStore = remember(context) { HomeGuideStore.get(context) }
     val drawerOpen = LocalDrawerOpen.current
     var engineSeen by remember { mutableStateOf(guideStore.engineSeen()) }
