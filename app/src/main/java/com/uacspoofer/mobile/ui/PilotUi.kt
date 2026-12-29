@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,11 +26,19 @@ private val good = Color(0xFF4ADE80)
 private val bad = Color(0xFFFF8A65)
 private val busy = Color(0xFFFFC857)
 
+private var pilotOpen by mutableStateOf(false)
+
 @Composable
 internal fun PilotButton() {
-    var open by remember { mutableStateOf(false) }
-    StudioChip("\u2708 Pilot", purple) { open = true }
-    if (open) PilotPage { open = false }
+    StudioChip("\u2708 Pilot", purple) { pilotOpen = true }
+}
+
+/** Lives at the top of the screen: the home header (and the button) is rebuilt while engines connect. */
+@Composable
+internal fun PilotHost() {
+    val context = LocalContext.current.applicationContext
+    LaunchedEffect(Unit) { PilotRunner.restoreConnectionMode(context) }
+    if (pilotOpen) PilotPage { pilotOpen = false }
 }
 
 private fun title(engine: EngineMode) = when (engine) {
@@ -62,11 +71,11 @@ private fun PilotPage(onClose: () -> Unit) {
 
     StudioPage("UAC Pilot", purple, onClose) {
         Text(
-            "Real connections, one engine at a time. Keep the app open. Your VPN reconnects during the test.",
+            "Real tests, one engine at a time, without turning on the phone VPN. Keep the app open.",
             color = Color.Gray, fontSize = 12.sp,
         )
         StudioButton(if (running) "Stop test" else "Test everything", if (running) bad else purple, enabled = true) {
-            if (running) PilotRunner.cancel() else if (ready()) PilotRunner.start(context)
+            if (running) PilotRunner.cancel() else PilotRunner.start(context)
         }
         if (best != null && !running) {
             StudioButton("Connect with fastest: ${title(best.engine)}", good, enabled = true) {

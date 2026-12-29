@@ -858,6 +858,7 @@ private fun HomeScreenContent(
     val engineStore = remember(context) { EngineModeStore.get(context) }
     val engineMode by engineStore.mode.collectAsStateWithLifecycle()
     CrashReportDialog()
+    PilotHost()
     val guideStore = remember(context) { HomeGuideStore.get(context) }
     val drawerOpen = LocalDrawerOpen.current
     var engineSeen by remember { mutableStateOf(guideStore.engineSeen()) }

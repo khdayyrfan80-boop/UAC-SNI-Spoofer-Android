@@ -13,6 +13,9 @@ import com.uacspoofer.mobile.engine.pow.PowCoreConfig
 import com.uacspoofer.mobile.engine.pow.PowEngineSettings
 import com.uacspoofer.mobile.engine.pow.PowEngineStore
 import com.uacspoofer.mobile.license.LicenseManager
+import com.uacspoofer.mobile.settings.AdvancedSettingsStore
+import com.uacspoofer.mobile.settings.CONNECTION_MODE_PROXY
+import com.uacspoofer.mobile.settings.CONNECTION_MODE_TUNNEL
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -70,6 +73,15 @@ internal object PilotRunner {
     private val scope = MainScope()
     private var job: Job? = null
 
+    private fun flags(context: Context) = context.getSharedPreferences("pilot", Context.MODE_PRIVATE)
+
+    /** Tests run in proxy mode. Puts VPN mode back, also if the app was closed during a test. */
+    fun restoreConnectionMode(context: Context) {
+        if (mutableRunning.value || !flags(context).getBoolean("restore_vpn", false)) return
+        AdvancedSettingsStore(context.applicationContext).update { it.copy(connectionMode = CONNECTION_MODE_TUNNEL) }
+        flags(context).edit().remove("restore_vpn").apply()
+    }
+
     fun cancel() {
         job?.cancel()
     }
@@ -84,7 +96,15 @@ internal object PilotRunner {
             val pow = PowEngineStore.get(app)
             val oldMode = modes.snapshot()
             val oldPow = pow.snapshot()
+            val settings = AdvancedSettingsStore(app)
+            val wasVpn = settings.snapshot().connectionMode != CONNECTION_MODE_PROXY
             try {
+                // Drop any live connection first, then switch to proxy mode so no device VPN is created.
+                disconnect(app)
+                if (wasVpn) {
+                    flags(app).edit().putBoolean("restore_vpn", true).apply()
+                    settings.update { it.copy(connectionMode = CONNECTION_MODE_PROXY) }
+                }
                 order.forEach { test(app, it) }
             } finally {
                 withContext(NonCancellable) {
@@ -99,6 +119,7 @@ internal object PilotRunner {
                         }
                     }
                     mutableRunning.value = false
+                    restoreConnectionMode(app)
                 }
             }
         }
