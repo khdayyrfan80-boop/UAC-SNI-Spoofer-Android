@@ -47,7 +47,8 @@ internal class DirectWireGuard(private val service: VpnService) {
         val needsEnrollment = !androidIdentity.isFile
         val extra = if (needsEnrollment) 25_000L else 0L
         return withTimeoutOrNull(settings.scanMode.startupTimeoutMs + extra) {
-            tryRememberedProfile(settings, excludedCarrierIp)?.let { return@withTimeoutOrNull it }
+            // A saved route is only a hint (direct_preferred_peer), never forced: a forced peer skips the
+            // route search, so the core would test nothing and report nothing. Same as the 2.1.8 app.
             val androidFirst = androidIdentity.isFile || !File(directory, "carrier.toml").isFile
             suspend fun attempt(android: Boolean): Int {
                 if (android) prepareAndroidIdentity()
