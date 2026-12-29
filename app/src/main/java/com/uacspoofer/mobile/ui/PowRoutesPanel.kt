@@ -91,8 +91,8 @@ internal fun PowRoutesPanel(state: ConnectionState, onOpenDetails: () -> Unit, m
     val automatic = settings.linkRecipe == PowCoreConfig.RECIPE_AUTO
 
     // The core can report many times per second; redraw the routes at a readable pace.
-    var lanes by remember { mutableStateOf(PowAutoStore.lanes.value) }
-    LaunchedEffect(Unit) {
+    var lanes by remember(startedAt) { mutableStateOf(PowAutoStore.lanes.value) }
+    LaunchedEffect(startedAt) {
         while (true) {
             lanes = PowAutoStore.lanes.value
             delay(500)
@@ -310,8 +310,11 @@ private fun LaneRow(lane: PowLane) {
                 if (numbers.isNotEmpty()) Text(numbers, color = muted, fontSize = 10.sp)
             }
         }
-        if (lane.total > 0) {
-            Box(Modifier.padding(top = 6.dp)) { Bar(lane.checked.toFloat() / lane.total, tint) }
+        if (lane.total > 0 || winner) {
+            // The winner's search is over, so its bar is full; the numbers stay as the core reported them.
+            Box(Modifier.padding(top = 6.dp)) {
+                Bar(if (winner) 1f else lane.checked.toFloat() / lane.total, if (winner) good else tint)
+            }
         }
     }
 }

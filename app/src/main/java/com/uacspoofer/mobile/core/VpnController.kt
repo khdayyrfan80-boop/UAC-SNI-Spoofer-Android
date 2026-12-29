@@ -17,6 +17,8 @@ import com.uacspoofer.mobile.vpn.UacVpnService
 
 object VpnController {
     fun start(context: Context) {
+        // Drop the previous attempt's routes before the panel opens.
+        com.uacspoofer.mobile.engine.pow.PowAutoStore.clear()
         val intent = Intent(context, UacVpnService::class.java).setAction(UacVpnService.ACTION_CONNECT)
         ContextCompat.startForegroundService(context, intent)
     }
