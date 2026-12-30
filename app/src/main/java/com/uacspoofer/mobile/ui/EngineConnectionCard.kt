@@ -188,7 +188,7 @@ internal fun EngineHomeCard(
     LaunchedEffect(Unit) {
         while (true) {
             val since = ConnectionStateStore.connectedSince.value
-            seconds = if (since == null) 0 else ((System.nanoTime() / 1_000_000 - since) / 1000).coerceAtLeast(0)
+            seconds = if (since == null) 0 else ((android.os.SystemClock.elapsedRealtime() - since) / 1000).coerceAtLeast(0)
             down.add(latest.downloadBytesPerSecond)
             up.add(latest.uploadBytesPerSecond)
             if (down.size > SAMPLES) down.removeAt(0)
