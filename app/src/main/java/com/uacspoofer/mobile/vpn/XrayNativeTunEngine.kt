@@ -32,6 +32,8 @@ class XrayNativeTunEngine(private val context: VpnService) {
     private var totalDownlink = 0L
     private var totalProbeUplink = 0L
     private var totalProbeDownlink = 0L
+    private var totalAiUplink = 0L
+    private var totalAiDownlink = 0L
 
     @Synchronized
     fun start(
@@ -98,6 +100,26 @@ class XrayNativeTunEngine(private val context: VpnService) {
         totalUplink += query(core, "proxy", "uplink")
         totalDownlink += query(core, "proxy", "downlink")
         return TunStats(0L, totalUplink, 0L, totalDownlink)
+    }
+
+    /**
+     * Everything that went through the server, for the screen. With the built-in TUN the routing
+     * sends user traffic to "probe-proxy" (and "ai-out"), so "proxy" alone misses most of it.
+     * stats() and probeStats() keep their own meaning for the health checks.
+     */
+    @Synchronized
+    fun displayStats(): TunStats {
+        if (socksTunPort != null) return socksTun.stats()
+        val main = stats()
+        val shared = probeStats()
+        controller?.let { core ->
+            totalAiUplink += query(core, "ai-out", "uplink")
+            totalAiDownlink += query(core, "ai-out", "downlink")
+        }
+        return TunStats(
+            0L, main.txBytes + shared.txBytes + totalAiUplink,
+            0L, main.rxBytes + shared.rxBytes + totalAiDownlink,
+        )
     }
 
     @Synchronized
@@ -176,6 +198,8 @@ class XrayNativeTunEngine(private val context: VpnService) {
         totalDownlink = 0L
         totalProbeUplink = 0L
         totalProbeDownlink = 0L
+        totalAiUplink = 0L
+        totalAiDownlink = 0L
         if (hadCore) AppLogRepository.info(LogSource.TUN, "Xray Native TUN stopped")
     }
 
