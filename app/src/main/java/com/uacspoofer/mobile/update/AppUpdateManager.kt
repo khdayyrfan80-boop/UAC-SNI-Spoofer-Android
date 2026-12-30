@@ -50,15 +50,9 @@ internal class AppUpdateManager(context: Context) {
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
-    suspend fun checkForUpdate(): UpdateCheckResult = withContext(Dispatchers.IO) {
-        val json = firstWorkingRoute(currentUpdateRoutes(appContext).map(::opener)) { open -> readLatestRelease(open) }
-        val release = parseRelease(json, resolveInstalledApkVariant())
-        if (isVersionNewer(release.version, BuildConfig.VERSION_NAME)) {
-            UpdateCheckResult.Available(release)
-        } else {
-            UpdateCheckResult.Current
-        }
-    }
+    // This is a modified build: an official release would replace it (license lock and our changes),
+    // so updates are never offered.
+    suspend fun checkForUpdate(): UpdateCheckResult = UpdateCheckResult.Current
 
     private fun opener(route: UpdateRoute): UpdateOpener = { address -> openUpdateConnection(address, route, USER_AGENT) }
 

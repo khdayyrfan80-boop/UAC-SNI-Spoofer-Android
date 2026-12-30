@@ -20,6 +20,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import com.uacspoofer.mobile.settings.AdvancedSettingsStore
+import com.uacspoofer.mobile.engine.tor.TorEngineStore
+import com.uacspoofer.mobile.platform.LocalPorts
 import java.net.InetSocketAddress
 import java.io.IOException
 import java.math.BigInteger
@@ -117,9 +119,16 @@ object LicenseManager {
 
     // The app is excluded from its own VPN, so also try the local SOCKS proxies.
     private fun routes(c: Context): List<Proxy> =
-        listOf(Proxy.NO_PROXY) + listOf(19_050, AdvancedSettingsStore(c).snapshot().socksPort).map {
+        listOf(Proxy.NO_PROXY) + localPorts(c).map {
             Proxy(Proxy.Type.SOCKS, InetSocketAddress.createUnresolved("127.0.0.1", it))
         }
+
+    // The app may move a busy local port, so ask which port each running engine really uses.
+    private fun localPorts(c: Context): List<Int> {
+        val tor = TorEngineStore.get(c).snapshot().socksPort
+        val user = AdvancedSettingsStore(c).snapshot().socksPort
+        return listOf(LocalPorts.of(tor), tor, LocalPorts.of(user), user, 19_050).distinct()
+    }
 
     /** Returns null on success, otherwise an error message. */
     suspend fun activate(c: Context, code: String): String? = withContext(Dispatchers.IO) {
