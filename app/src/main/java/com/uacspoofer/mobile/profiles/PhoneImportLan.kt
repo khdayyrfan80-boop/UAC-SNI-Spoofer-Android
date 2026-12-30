@@ -25,7 +25,13 @@ internal object PhoneImportLan {
             .map { (name, ip) -> name.lowercase() to ip }
             .filter { (_, ip) -> isReachableLanIpv4(ip) }
             .filter { (name, _) -> !isTunnelInterface(name) }
+            // Mobile-data interfaces are never reachable by nearby devices.
+            .filter { (name, _) -> !name.startsWith("rmnet") && !name.startsWith("ccmni") }
             .toList()
+        // A running hotspot wins: that is the address its clients can reach.
+        usable.firstOrNull { (name, _) ->
+            name.startsWith("swlan") || name.startsWith("ap") || name.contains("softap")
+        }?.let { return it.second }
         return usable.firstOrNull { (name, _) -> name.startsWith("wlan") || name.startsWith("wlp") }?.second
             ?: usable.firstOrNull { (name, _) -> name.startsWith("eth") || name.startsWith("en") }?.second
             ?: usable.firstOrNull { (name, _) -> name.startsWith("ap") || name.contains("softap") }?.second

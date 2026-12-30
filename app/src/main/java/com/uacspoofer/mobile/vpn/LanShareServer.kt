@@ -83,13 +83,19 @@ internal class LanShareServer(
         var upstream: Socket? = null
         var responseStarted = false
         var socksAccepted = false
+        var isHttp = false
         try {
             client.tcpNoDelay = true
             client.keepAlive = true
             client.soTimeout = HANDSHAKE_TIMEOUT_MS
             val input = BufferedInputStream(client.getInputStream())
             val output = client.getOutputStream()
-            val http = if (mode == LanShareMode.PLAYSTATION_5) LanHttpProtocol.read(input) else null
+            // SOCKS5 starts with byte 5; anything else is HTTP, so PAC clients work in either mode.
+            input.mark(1)
+            isHttp = input.read() != 5
+            input.reset()
+            if (isHttp && servePac(client, input, output)) return
+            val http = if (isHttp) LanHttpProtocol.read(input) else null
             val request = if (http != null) {
                 LanShareSocks.request(http.host, http.port)
             } else {
@@ -128,7 +134,7 @@ internal class LanShareServer(
             splice(client, remote, body, output, upIn, upOut)
         } catch (error: Exception) {
             if (!responseStarted) runCatching {
-                if (mode == LanShareMode.PLAYSTATION_5) {
+                if (isHttp) {
                     val status = (error as? LanHttpError)?.status ?: 502
                     val reason = (error as? LanHttpError)?.reason ?: "Bad Gateway"
                     client.getOutputStream().write("HTTP/1.1 $status $reason\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".toByteArray(Charsets.US_ASCII))
@@ -140,6 +146,35 @@ internal class LanShareServer(
             runCatching { upstream?.close() }
             runCatching { client.close() }
         }
+    }
+
+    /** Answers GET /proxy.pac with a script that sends the client through this proxy. */
+    private fun servePac(client: Socket, input: BufferedInputStream, output: OutputStream): Boolean {
+        input.mark(4096)
+        val line = StringBuilder()
+        while (line.length < 2048) {
+            val next = input.read()
+            if (next < 0 || next == '\n'.code) break
+            line.append(next.toChar())
+        }
+        input.reset()
+        val parts = line.toString().trim().split(' ')
+        if (parts.size < 2 || parts[0] != "GET" || !parts[1].substringBefore('?').endsWith("/proxy.pac")) return false
+        // The address the client reached us on: right for hotspot and Wi-Fi alike.
+        val host = client.localAddress.hostAddress ?: return false
+        // No DIRECT fallback: if sharing stops, clients must not silently bypass the VPN.
+        val script = "function FindProxyForURL(url, host) {\n" +
+            "  if (isPlainHostName(host)) return \"DIRECT\";\n" +
+            "  return \"PROXY $host:${listener.localPort}\";\n}\n"
+        val body = script.toByteArray(Charsets.US_ASCII)
+        output.write(
+            ("HTTP/1.1 200 OK\r\nContent-Type: application/x-ns-proxy-autoconfig\r\n" +
+                "Cache-Control: no-store\r\nConnection: close\r\nContent-Length: ${body.size}\r\n\r\n")
+                .toByteArray(Charsets.US_ASCII),
+        )
+        output.write(body)
+        output.flush()
+        return true
     }
 
     private fun splice(client: Socket, upstream: Socket, input: InputStream, output: OutputStream,

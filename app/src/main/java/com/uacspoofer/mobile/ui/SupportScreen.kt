@@ -105,7 +105,7 @@ internal fun SupportScreen(
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 ToolPageHeader(
                     title = homeText("Support", "پشتیبانی"),
-                    subtitle = homeText("Community, updates and project links", "ارتباط با ما، به‌روزرسانی‌ها و لینک‌های پروژه"),
+                    subtitle = homeText("App version and credits", "نسخهٔ برنامه و سازندگان"),
                     icon = Icons.Outlined.SupportAgent,
                     accent = SupportPurple,
                     onMenuClick = onMenuClick,
@@ -113,26 +113,6 @@ internal fun SupportScreen(
                 }
             },
         ) {
-                item { SupportIntroCard() }
-                item { SupportSectionLabel(homeText("Telegram", "تلگرام")) }
-                item {
-                    SupportLinkCard(
-                        title = homeText("Telegram Channel", "کانال ${supportLtr("Telegram")}"),
-                        address = "t.me/UacSniSpoofer",
-                        icon = Icons.Outlined.Send,
-                        accent = TelegramBlue,
-                        onClick = { openExternalLink(context, TELEGRAM_CHANNEL_URL) },
-                    )
-                }
-                item {
-                    SupportLinkCard(
-                        title = homeText("Telegram Group", "گروه ${supportLtr("Telegram")}"),
-                        address = "t.me/UacSniSpooferGroup",
-                        icon = Icons.Outlined.Forum,
-                        accent = Color(0xFF6EC8FF),
-                        onClick = { openExternalLink(context, TELEGRAM_GROUP_URL) },
-                    )
-                }
                 item { SupportSectionLabel(homeText("Application", "برنامه")) }
                 item {
                     VersionAndUpdateCard(
@@ -141,17 +121,37 @@ internal fun SupportScreen(
                         onUpdate = onUpdate,
                     )
                 }
-                item {
-                    SupportLinkCard(
-                        title = homeText("GitHub Project", "پروژه ${supportLtr("GitHub")}"),
-                        address = platformText("Floxu1/UAC-SNI-Spoofer-Android"),
-                        icon = Icons.Outlined.NewReleases,
-                        accent = SupportPurple,
-                        onClick = { openExternalLink(context, AppUpdateManager.REPOSITORY_URL) },
-                    )
-                }
+                item { SupportCredit() }
                 item { Spacer(Modifier.height(8.dp).navigationBarsPadding()) }
         }
+    }
+}
+
+/** Credit block. The original-project line is kept, as the project's license terms require. */
+@Composable
+private fun SupportCredit() {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            "Created By Floxu1\nAnd Run By ER",
+            color = SupportPurple,
+            fontSize = 26.sp,
+            lineHeight = 34.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Modified version of UAC SNI Spoofer Android\ngithub.com/Floxu1/UAC-SNI-Spoofer-Android \u00B7 AGPL-3.0",
+            color = UacColors.TextSecondary,
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

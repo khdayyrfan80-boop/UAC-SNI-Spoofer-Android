@@ -1400,6 +1400,25 @@ private fun LanShareEndpointPanel(
                 modifier = Modifier.weight(1f),
             )
         }
+        if (ready) {
+            val pacUrl = "http://$ip:$port/proxy.pac"
+            LanShareValueRow("PAC", pacUrl, ready = true)
+            Text(
+                homeText("Copy PAC URL", "کپی آدرس PAC"),
+                color = UacColors.ConnectedGreen,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .clickable {
+                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                            as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("UAC PAC", pacUrl))
+                    }
+                    .padding(horizontal = 10.dp, vertical = 12.dp),
+            )
+        }
     }
 }
 

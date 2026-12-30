@@ -10,5 +10,6 @@ internal object EngineDirectIntro {
     const val FLAG_KEY = "direct_intro_214"
 
     fun resolve(stored: EngineMode, introApplied: Boolean): EngineMode =
-        if (introApplied) stored else EngineMode.UAC_DIRECT
+        // Modified 2026-12: first launch opens Tor, the only engine that needs no license.
+        if (introApplied) stored else EngineMode.TOR_WEBTUNNEL
 }
