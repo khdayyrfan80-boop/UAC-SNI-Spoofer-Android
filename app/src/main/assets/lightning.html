@@ -1,0 +1,1632 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Balanced Lightning Widget (Embed Ready)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0c1114;
+      color: #e6eef2;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    html[data-bg="transparent"],
+    body[data-bg="transparent"] {
+      background: transparent !important;
+    }
+
+    html[data-bg="checker"],
+    body[data-bg="checker"] {
+      background-color: #090d10;
+      background-image:
+        linear-gradient(45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.08) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.08) 75%);
+      background-size: 14px 14px;
+      background-position: 0 0, 0 7px, 7px -7px, -7px 0;
+    }
+
+    #stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: grid;
+      place-items: center;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+    }
+
+    body.is-embed #controlPanel {
+      display: none !important;
+    }
+
+    #controlPanel {
+      position: fixed;
+      bottom: 12px;
+      left: 12px;
+      z-index: 20;
+      width: min(94vw, 340px);
+      border-radius: 16px;
+      padding: 12px;
+      font-size: 12px;
+      background: rgba(12, 17, 20, 0.86);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .panel-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    #balanceDot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: #1ed760;
+    }
+
+    .panel-title {
+      font-weight: 600;
+      color: #f1f5f9;
+      font-size: 11px;
+    }
+
+    #intensityBadge {
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      font-size: 10px;
+      color: #e2e8f0;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    button {
+      border: none;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      transition: background 0.15s ease, opacity 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-ghost {
+      padding: 4px 7px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      font-size: 10px;
+      color: #e2e8f0;
+    }
+
+    .btn-ghost:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    .btn-conn {
+      background: rgba(16, 185, 129, 0.22);
+      color: #a7f3d0;
+      border: 1px solid rgba(52, 211, 153, 0.45);
+    }
+
+    .btn-conn.is-disconnected {
+      background: rgba(239, 83, 80, 0.22);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 83, 80, 0.45);
+    }
+
+    .btn-pause.is-active {
+      background: rgba(245, 158, 11, 0.28);
+      color: #fde68a;
+      border: 1px solid rgba(245, 158, 11, 0.55);
+    }
+
+    .panel-collapsed .panel-body {
+      display: none;
+    }
+
+    .panel-body {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-top: 10px;
+    }
+
+    .slider-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      margin-bottom: 4px;
+    }
+
+    .ping-label-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-timeout {
+      padding: 1px 7px;
+      border-radius: 6px;
+      font-size: 10px;
+      background: rgba(239, 83, 80, 0.18);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 83, 80, 0.35);
+    }
+
+    .btn-timeout:hover {
+      background: rgba(239, 83, 80, 0.32);
+    }
+
+    .btn-timeout.is-active {
+      background: rgba(148, 163, 184, 0.28);
+      color: #f8fafc;
+      border-color: rgba(203, 213, 225, 0.65);
+    }
+
+    .val-mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #e2e8f0;
+      direction: ltr;
+    }
+
+    .txt-dl { color: #ef5350; font-weight: 500; }
+    .txt-ul { color: #1ed760; font-weight: 500; }
+    .txt-ping { color: #7dd3fc; font-weight: 500; }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #1ed760;
+      cursor: pointer;
+    }
+
+    input[type="range"].dl-slider {
+      accent-color: #ef5350;
+    }
+
+    .ratio-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      color: #cbd5e1;
+    }
+
+    #burstBtn {
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(16, 185, 129, 0.2);
+      color: #a7f3d0;
+      border: 1px solid rgba(52, 211, 153, 0.3);
+      font-size: 10px;
+    }
+
+    #burstBtn:hover {
+      background: rgba(16, 185, 129, 0.32);
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      padding-top: 2px;
+    }
+
+    .preset-btn {
+      padding: 6px 0;
+      border-radius: 8px;
+      font-size: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+    }
+
+    .preset-btn:hover { background: rgba(255, 255, 255, 0.16); }
+    .preset-dl { background: rgba(239, 83, 80, 0.16); border-color: rgba(239, 83, 80, 0.4); color: #ff8a88; }
+    .preset-ul { background: rgba(30, 215, 96, 0.16); border-color: rgba(30, 215, 96, 0.4); color: #72f09f; }
+    .preset-bal { background: rgba(14, 165, 233, 0.16); border-color: rgba(56, 189, 248, 0.4); color: #bae6fd; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="lightningCanvas" aria-hidden="true"></canvas>
+
+    <aside id="controlPanel">
+      <div class="panel-header">
+        <div class="panel-title-wrap">
+          <span id="balanceDot"></span>
+          <span class="panel-title">کنترل رعد</span>
+          <span id="intensityBadge">0%</span>
+        </div>
+        <div class="header-actions">
+          <button id="connBtn" type="button" class="btn-ghost btn-conn">قطع اتصال</button>
+          <button id="pauseBtn" type="button" class="btn-ghost btn-pause">مکث</button>
+          <button id="bgToggleBtn" type="button" class="btn-ghost">کارت</button>
+          <button id="collapseBtn" type="button" class="btn-ghost" aria-expanded="true">جمع</button>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <div>
+          <div class="slider-label-row">
+            <span class="txt-dl">Download (قرمز)</span>
+            <span id="dlValue" class="val-mono">0 KB/s</span>
+          </div>
+          <input id="dlSlider" type="range" min="0" max="10000" step="25" value="0" class="dl-slider" />
+        </div>
+
+        <div>
+          <div class="slider-label-row">
+            <span class="txt-ul">Upload (سبز)</span>
+            <span id="ulValue" class="val-mono">0 KB/s</span>
+          </div>
+          <input id="ulSlider" type="range" min="0" max="10000" step="25" value="0" />
+        </div>
+
+        <div>
+          <div class="slider-label-row">
+            <span class="txt-ping">Ping (کمتر = قوی‌تر)</span>
+            <div class="ping-label-actions">
+              <button id="timeoutBtn" type="button" class="btn-timeout">قطعی (-1)</button>
+              <span id="pingValue" class="val-mono">188 ms</span>
+            </div>
+          </div>
+          <input id="pingSlider" type="range" min="10" max="450" step="5" value="188" />
+        </div>
+
+        <div class="ratio-row">
+          <span id="ratioText">بیکار: قرمز / سبز</span>
+          <button id="burstBtn" type="button">انفجار پینگ پایین</button>
+        </div>
+
+        <div class="preset-grid">
+          <button data-preset="idle" type="button" class="preset-btn">بیکار</button>
+          <button data-preset="dl" type="button" class="preset-btn preset-dl">دانلود</button>
+          <button data-preset="ul" type="button" class="preset-btn preset-ul">آپلود</button>
+          <button data-preset="balanced" type="button" class="preset-btn preset-bal">توازن</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const RED = { r: 239, g: 83, b: 80 };     // #ef5350 (Download)
+      const GREEN = { r: 30, g: 215, b: 96 };   // #1ed760 (Upload)
+      const SLATE = { r: 100, g: 116, b: 139 }; // #64748b (No-data / offline)
+      const AMBER = { r: 245, g: 158, b: 11 };  // #f59e0b (Paused indicator)
+
+      const canvas = document.getElementById("lightningCanvas");
+      const ctx = canvas.getContext("2d", { alpha: true });
+
+      const panel = document.getElementById("controlPanel");
+      const collapseBtn = document.getElementById("collapseBtn");
+      const bgToggleBtn = document.getElementById("bgToggleBtn");
+      const connBtn = document.getElementById("connBtn");
+      const pauseBtn = document.getElementById("pauseBtn");
+      const timeoutBtn = document.getElementById("timeoutBtn");
+      const burstBtn = document.getElementById("burstBtn");
+      const dlSlider = document.getElementById("dlSlider");
+      const ulSlider = document.getElementById("ulSlider");
+      const pingSlider = document.getElementById("pingSlider");
+      const dlValue = document.getElementById("dlValue");
+      const ulValue = document.getElementById("ulValue");
+      const pingValue = document.getElementById("pingValue");
+      const ratioText = document.getElementById("ratioText");
+      const intensityBadge = document.getElementById("intensityBadge");
+      const balanceDot = document.getElementById("balanceDot");
+
+      const bgModes = ["card", "checker", "transparent"];
+      const bgLabels = { card: "کارت", checker: "شطرنجی", transparent: "شفاف" };
+      let bgIndex = 0;
+
+      const metrics = {
+        downloadBps: 0,
+        uploadBps: 0,
+        pingMs: 188
+      };
+
+      const smoothed = {
+        downloadBps: 0,
+        uploadBps: 0,
+        pingMs: 188,
+        colorBias: 0.5,
+        flowDir: 0,
+        noDataMix: 0,
+        recoveryMix: 1,
+        powerMix: 1 // 1 = connected/normal, 0 = disconnected/dimmed
+      };
+
+      const bolts = [];
+      const embers = [];
+      const edgeCrawlers = [];
+
+      let viewWidth = 1;
+      let viewHeight = 1;
+      let isEmbed = false;
+      let isConnected = true;
+      let isPaused = false;
+      let isHiddenPaused = false;
+      let rafId = null;
+
+      let lastStrikeTime = 0;
+      let lastBurstTime = 0;
+      let frameFlash = 0;
+      let tickPulse = 0;
+      let strikeCursorAngle = Math.random() * Math.PI * 2;
+      let boltEnergyPhase = 0;
+      let rimWavePhase = 0;
+      let currentBeadSpeed = 0.004;
+      let slipOffsetX = 0;
+      let slipOffsetY = 0;
+
+      function clamp(val, min, max) {
+        return Math.min(max, Math.max(min, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function lerpColor(c1, c2, t) {
+        const k = clamp(t, 0, 1);
+        return {
+          r: Math.round(lerp(c1.r, c2.r, k)),
+          g: Math.round(lerp(c1.g, c2.g, k)),
+          b: Math.round(lerp(c1.b, c2.b, k))
+        };
+      }
+
+      function rgba(c, a) {
+        return `rgba(${c.r}, ${c.g}, ${c.b}, ${clamp(a, 0, 1).toFixed(3)})`;
+      }
+
+      function isInvalidPing(ping) {
+        return typeof ping !== "number" || !Number.isFinite(ping) || ping <= 0;
+      }
+
+      function formatSpeed(bps) {
+        const kbps = bps / 1024;
+        if (kbps >= 1000) return `${(kbps / 1024).toFixed(2)} MB/s`;
+        return `${Math.round(kbps)} KB/s`;
+      }
+
+      function applyBgMode(mode) {
+        const valid = bgModes.includes(mode) ? mode : "card";
+        bgIndex = bgModes.indexOf(valid);
+        document.documentElement.setAttribute("data-bg", valid);
+        document.body.setAttribute("data-bg", valid);
+        if (bgToggleBtn) bgToggleBtn.textContent = bgLabels[valid] || "کارت";
+      }
+
+      function applyHashBackground() {
+        if (isEmbed) {
+          applyBgMode("transparent");
+          return;
+        }
+        const hash = (window.location.hash || "").replace("#", "").toLowerCase();
+        if (bgModes.includes(hash)) {
+          applyBgMode(hash);
+        } else {
+          applyBgMode(bgModes[bgIndex]);
+        }
+      }
+
+      function syncControlsFromMetrics() {
+        if (isEmbed) return;
+        const offline = isInvalidPing(metrics.pingMs);
+        dlSlider.value = String(clamp(Math.round(metrics.downloadBps / 1024), 0, 10000));
+        ulSlider.value = String(clamp(Math.round(metrics.uploadBps / 1024), 0, 10000));
+        dlValue.textContent = formatSpeed(metrics.downloadBps);
+        ulValue.textContent = formatSpeed(metrics.uploadBps);
+
+        if (offline) {
+          pingValue.textContent = "TIMEOUT (-1)";
+          timeoutBtn.classList.add("is-active");
+        } else {
+          pingSlider.value = String(clamp(Math.round(metrics.pingMs), 10, 450));
+          pingValue.textContent = `${Math.round(metrics.pingMs)} ms`;
+          timeoutBtn.classList.remove("is-active");
+        }
+
+        if (pauseBtn) {
+          pauseBtn.textContent = isPaused ? "ادامه" : "مکث";
+          pauseBtn.classList.toggle("is-active", isPaused);
+          pauseBtn.disabled = !isConnected;
+        }
+
+        if (connBtn) {
+          connBtn.textContent = isConnected ? "قطع اتصال" : "اتصال";
+          connBtn.classList.toggle("is-disconnected", !isConnected);
+        }
+      }
+
+      function parseQueryParams() {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("embed") === "1" || params.get("compact") === "1") {
+          isEmbed = true;
+          document.body.classList.add("is-embed");
+          applyBgMode("transparent");
+        }
+        if (params.has("dl")) {
+          const dl = Number(params.get("dl"));
+          if (Number.isFinite(dl) && dl >= 0) metrics.downloadBps = dl * 1024;
+        }
+        if (params.has("ul")) {
+          const ul = Number(params.get("ul"));
+          if (Number.isFinite(ul) && ul >= 0) metrics.uploadBps = ul * 1024;
+        }
+        if (params.has("ping")) {
+          const raw = params.get("ping");
+          const ping = raw === null || raw.toLowerCase() === "timeout" ? -1 : Number(raw);
+          metrics.pingMs = isInvalidPing(ping) ? -1 : ping;
+        }
+        if (params.get("paused") === "1") {
+          isPaused = true;
+        }
+        if (params.get("connected") === "0") {
+          isConnected = false;
+          smoothed.powerMix = 0;
+        }
+        smoothed.downloadBps = metrics.downloadBps;
+        smoothed.uploadBps = metrics.uploadBps;
+        smoothed.pingMs = metrics.pingMs;
+        smoothed.noDataMix = isInvalidPing(metrics.pingMs) ? 1 : 0;
+        smoothed.recoveryMix = isInvalidPing(metrics.pingMs) ? 0 : 1;
+        syncControlsFromMetrics();
+      }
+
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        viewWidth = Math.max(1, window.innerWidth);
+        viewHeight = Math.max(1, window.innerHeight);
+        canvas.width = Math.round(viewWidth * dpr);
+        canvas.height = Math.round(viewHeight * dpr);
+        canvas.style.width = `${viewWidth}px`;
+        canvas.style.height = `${viewHeight}px`;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function getSafeBounds() {
+        const padX = Math.max(6, viewWidth * 0.08);
+        const padY = Math.max(6, viewHeight * 0.08);
+        const maxRadiusX = Math.max(12, viewWidth * 0.5 - padX);
+        const maxRadiusY = Math.max(12, viewHeight * 0.5 - padY);
+        const minDim = Math.min(maxRadiusX * 2, maxRadiusY * 2);
+        return { maxRadiusX, maxRadiusY, minDim };
+      }
+
+      function clampToSafeBounds(pt, bounds) {
+        const rx = bounds.maxRadiusX;
+        const ry = bounds.maxRadiusY;
+        const nx = pt.x / rx;
+        const ny = pt.y / ry;
+        const norm = Math.hypot(nx, ny);
+        if (norm <= 1 || norm === 0) return pt;
+        const scale = 1 / norm;
+        return { ...pt, x: pt.x * scale, y: pt.y * scale };
+      }
+
+      function computeState() {
+        const isNoData = isInvalidPing(metrics.pingMs);
+
+        if (isConnected) {
+          smoothed.powerMix = lerp(smoothed.powerMix, 1, 0.045);
+        } else {
+          smoothed.powerMix = lerp(smoothed.powerMix, 0, 0.08);
+        }
+
+        if (isNoData) {
+          smoothed.noDataMix = lerp(smoothed.noDataMix, 1, 0.12);
+          smoothed.recoveryMix = lerp(smoothed.recoveryMix, 0, 0.14);
+        } else {
+          smoothed.noDataMix = lerp(smoothed.noDataMix, 0, 0.035);
+          smoothed.recoveryMix = lerp(smoothed.recoveryMix, 1, 0.016);
+        }
+
+        const rMix = clamp(smoothed.recoveryMix, 0, 1);
+        const pMix = clamp(smoothed.powerMix, 0, 1);
+        const dl = Math.max(0, smoothed.downloadBps);
+        const ul = Math.max(0, smoothed.uploadBps);
+        const total = dl + ul;
+        const isIdle = isNoData || total <= 512;
+        const ratio = total <= 1 ? 0.5 : clamp(dl / total, 0, 1);
+
+        const dominance = isIdle ? 0 : clamp(Math.abs(ratio - 0.5) * 2, 0, 1);
+        const speedScore = isIdle ? 0 : clamp(Math.log10(total + 1) / 7.2, 0, 1);
+        const ping = isNoData ? 999 : Math.max(1, smoothed.pingMs);
+        const pingPower = isNoData ? 0 : ping <= 45 ? 1 : ping >= 420 ? 0.12 : clamp(1 - (ping - 45) / 375, 0.12, 1);
+
+        const targetBias = isIdle ? 0.5 : ratio;
+        smoothed.colorBias = lerp(smoothed.colorBias, targetBias, 0.05 + dominance * 0.09);
+
+        const targetFlow = isIdle ? 0 : clamp((ratio - 0.5) * 2, -1, 1);
+        smoothed.flowDir = lerp(smoothed.flowDir, targetFlow, 0.08);
+
+        const rawIntensity = isNoData
+          ? 0.05
+          : isIdle
+            ? 0.08
+            : clamp(speedScore * 0.58 + pingPower * 0.42 + tickPulse * 0.14, 0.18, 1);
+
+        const intensity = (isNoData ? 0.05 : lerp(0.08, rawIntensity, rMix)) * pMix;
+        const speedScale = isIdle ? 0.24 : lerp(0.26, clamp(0.32 + speedScore * 0.85, 0.32, 1.15), rMix);
+        const maxDepth = isIdle ? 1 : Math.max(1, Math.round(lerp(1, clamp(1.2 + speedScore * 2.2, 1, 3), rMix)));
+        const strikePower = isNoData
+          ? 0
+          : isIdle
+            ? 0.18
+            : lerp(0.18, clamp(pingPower * 0.82 + speedScore * 0.18 + tickPulse * 0.18, 0.18, 1.25), rMix);
+        const baseInterval = isIdle
+          ? 1850
+          : clamp(780 - pingPower * 470 - speedScore * 110 - tickPulse * 120, 170, 900);
+        const strikeIntervalMs = isNoData ? 9999 : lerp(1850, baseInterval, rMix);
+        const leaderSpeed = isIdle ? 1.8 : lerp(1.8, clamp(2.4 + pingPower * 4.8 + speedScore * 1.4, 2.2, 8.6), rMix);
+
+        const activeDominant = lerpColor(GREEN, RED, smoothed.colorBias);
+        const activeMid = lerpColor(GREEN, RED, clamp(0.5 + (smoothed.colorBias - 0.5) * (0.4 + dominance * 1.2), 0, 1));
+        const offlineMid = lerpColor(SLATE, RED, 0.28);
+
+        return {
+          total,
+          isNoData,
+          isIdle,
+          ratio,
+          dominance,
+          flowDir: smoothed.flowDir,
+          speedScore,
+          pingPower,
+          speedScale,
+          maxDepth,
+          strikePower,
+          strikeIntervalMs,
+          leaderSpeed,
+          intensity,
+          recoveryMix: rMix,
+          powerMix: pMix,
+          dominantColor: lerpColor(activeDominant, SLATE, smoothed.noDataMix * 0.72),
+          midColor: lerpColor(activeMid, offlineMid, smoothed.noDataMix)
+        };
+      }
+
+      function sampleBoltPerimeterAnchor(angle, minDim, radialJitter = 0) {
+        const boltScale = minDim * 0.28;
+        const cosA = Math.cos(angle);
+        const sinA = Math.sin(angle);
+        const rx = boltScale * 0.54;
+        const ry = boltScale * 0.96;
+        const silhouetteR = (rx * ry) / Math.sqrt(Math.pow(ry * cosA, 2) + Math.pow(rx * sinA, 2));
+        const waistMod = 1 + 0.14 * Math.cos(angle * 3 - 0.5) + radialJitter;
+        const r = silhouetteR * waistMod;
+        return { x: cosA * r, y: sinA * r, angle };
+      }
+
+      function buildGuidedArcBranch(
+        startPt,
+        endPt,
+        depth,
+        maxDepth,
+        power,
+        speedScale,
+        color,
+        startProgress,
+        endProgress,
+        allowCrossFork,
+        bounds,
+        flowDir
+      ) {
+        const safeStart = clampToSafeBounds(startPt, bounds);
+        const safeEnd = clampToSafeBounds(endPt, bounds);
+        const dx = safeEnd.x - safeStart.x;
+        const dy = safeEnd.y - safeStart.y;
+        const dist = Math.hypot(dx, dy);
+        const nx = dist > 0.001 ? -dy / dist : 0;
+        const ny = dist > 0.001 ? dx / dist : 0;
+
+        const segCount = clamp(Math.round(dist / (9 + depth * 4) + 4), 4, 14);
+        const jitterAmp = Math.min(bounds.minDim * 0.18, dist * (0.12 + depth * 0.04) * (0.62 + power * 0.42));
+        const points = [];
+
+        for (let i = 0; i <= segCount; i++) {
+          const t = i / segCount;
+          const envelope = Math.sin(t * Math.PI);
+          const disp = (Math.random() - 0.5) * 2 * jitterAmp * envelope;
+          const micro = (Math.random() - 0.5) * jitterAmp * 0.2 * (i > 0 && i < segCount ? 1 : 0);
+          const flowBiasY = flowDir * envelope * bounds.minDim * 0.06;
+          const rawPt = {
+            x: safeStart.x + dx * t + nx * (disp + micro),
+            y: safeStart.y + dy * t + ny * (disp + micro) + flowBiasY,
+            progress: lerp(startProgress, endProgress, t)
+          };
+          points.push(clampToSafeBounds(rawPt, bounds));
+        }
+
+        const children = [];
+        const branchChance = depth === 0 ? 0.72 : depth === 1 ? 0.46 : depth === 2 ? 0.2 : 0;
+        const maxBranches = depth === 0 ? Math.round(1.8 + speedScale * 2.1) : 2;
+
+        if (depth < maxDepth && segCount >= 4 && dist > 12) {
+          let spawned = 0;
+          for (let i = 1; i < segCount && spawned < maxBranches; i++) {
+            if (Math.random() > branchChance * (0.55 + power * 0.55)) continue;
+            const anchor = points[i];
+            const baseAngle = Math.atan2(dy + flowDir * 12, dx);
+            const sign = Math.random() < 0.5 ? -1 : 1;
+            const forkAngle = baseAngle + sign * (0.38 + Math.random() * 0.52);
+            const forkLen = Math.min(bounds.minDim * 0.45, dist * (0.25 + Math.random() * 0.22) * Math.pow(0.72, depth));
+            const forkEnd = clampToSafeBounds({
+              x: anchor.x + Math.cos(forkAngle) * forkLen,
+              y: anchor.y + Math.sin(forkAngle) * forkLen + flowDir * 6
+            }, bounds);
+
+            const childColor = allowCrossFork && Math.random() < 0.2
+              ? (color === RED ? GREEN : RED)
+              : color;
+
+            const childStartP = clamp(anchor.progress + 0.02, 0.05, 0.85);
+            const childEndP = clamp(childStartP + 0.24 + Math.random() * 0.2, childStartP + 0.12, 1.0);
+
+            children.push(
+              buildGuidedArcBranch(
+                anchor,
+                forkEnd,
+                depth + 1,
+                maxDepth,
+                power * 0.85,
+                speedScale,
+                childColor,
+                childStartP,
+                childEndP,
+                false,
+                bounds,
+                flowDir
+              )
+            );
+            spawned++;
+          }
+        }
+
+        return {
+          depth,
+          color,
+          points,
+          startProgress,
+          endProgress,
+          width: Math.max(0.45, (maxDepth + 0.85 - depth) * 0.44 * (0.62 + power * 0.4)),
+          children
+        };
+      }
+
+      function pickStrikeColor(state, isCrossArc, k) {
+        if (state.isIdle) return Math.random() < 0.5 ? RED : GREEN;
+        const dualActive = state.ratio > 0.15 && state.ratio < 0.85;
+        if (!dualActive) return state.ratio >= 0.85 ? RED : GREEN;
+        if (k === 0) return Math.random() < state.ratio ? RED : GREEN;
+        return !isCrossArc && Math.random() > state.ratio ? GREEN : RED;
+      }
+
+      function spawnFractalStrike(state, bounds, isBurst) {
+        const { ratio, speedScale, maxDepth, strikePower, leaderSpeed, isIdle, flowDir } = state;
+        const minDim = bounds.minDim;
+        const dualActive = !isIdle && ratio > 0.15 && ratio < 0.85;
+        const strikeCount = isBurst ? 3 : (dualActive && Math.random() < 0.6 ? 2 : 1);
+
+        strikeCursorAngle = (strikeCursorAngle + 2.39996 + (Math.random() - 0.5) * 0.6) % (Math.PI * 2);
+
+        for (let k = 0; k < strikeCount; k++) {
+          const isCrossArc = dualActive && strikeCount >= 2 && k === 1 && Math.random() < 0.42;
+          const color = pickStrikeColor(state, isCrossArc, k);
+          const partnerColor = color === RED ? GREEN : RED;
+
+          const startAngle = (strikeCursorAngle + k * (Math.PI * 2 / strikeCount) + (Math.random() - 0.5) * 0.65) % (Math.PI * 2);
+          const startNode = sampleBoltPerimeterAnchor(startAngle, minDim, (Math.random() - 0.5) * 0.06);
+
+          const reachFactor = (isIdle ? 0.25 : 0.42 + Math.random() * 0.36) * speedScale * (isBurst ? 1.15 : 1);
+          let endNode;
+
+          if (isCrossArc) {
+            const targetAngle = (startAngle + Math.PI * (0.65 + Math.random() * 0.7)) % (Math.PI * 2);
+            const targetAnchor = sampleBoltPerimeterAnchor(targetAngle, minDim, 0.1 + Math.random() * 0.14 * speedScale);
+            endNode = clampToSafeBounds({ x: targetAnchor.x, y: targetAnchor.y + flowDir * minDim * 0.08, angle: targetAngle }, bounds);
+          } else {
+            const endAngle = startAngle + (Math.random() - 0.5) * 0.5;
+            const endDist = minDim * (0.2 + reachFactor * 0.21);
+            endNode = clampToSafeBounds({
+              x: Math.cos(endAngle) * endDist,
+              y: Math.sin(endAngle) * endDist + flowDir * minDim * 0.12,
+              angle: endAngle
+            }, bounds);
+          }
+
+          const effectiveDepth = isBurst ? Math.min(3, maxDepth + 1) : maxDepth;
+          const tree = buildGuidedArcBranch(
+            startNode,
+            endNode,
+            0,
+            effectiveDepth,
+            strikePower * (isBurst ? 1.12 : 1),
+            speedScale,
+            color,
+            0,
+            1,
+            dualActive,
+            bounds,
+            flowDir
+          );
+
+          let secondaryTree = null;
+          if (!isIdle && speedScale > 0.55 && Math.random() < 0.4 * speedScale) {
+            const subAngle = endNode.angle + (Math.random() < 0.5 ? -0.75 : 0.75);
+            const subRadius = minDim * (0.2 + 0.16 * speedScale);
+            const subEnd = clampToSafeBounds({
+              x: Math.cos(subAngle) * subRadius,
+              y: Math.sin(subAngle) * subRadius + flowDir * minDim * 0.1
+            }, bounds);
+            secondaryTree = buildGuidedArcBranch(
+              endNode,
+              subEnd,
+              1,
+              Math.max(1, effectiveDepth - 1),
+              strikePower * 0.75,
+              speedScale,
+              isCrossArc ? partnerColor : color,
+              0.42,
+              1.0,
+              false,
+              bounds,
+              flowDir
+            );
+          }
+
+          bolts.push({
+            tree,
+            secondaryTree,
+            startNode,
+            endNode,
+            color,
+            partnerColor,
+            isCrossArc,
+            power: strikePower,
+            speedScale,
+            progress: 0,
+            growthRate: leaderSpeed * (0.055 + Math.random() * 0.035),
+            phase: "growing",
+            life: 1,
+            decay: clamp(0.042 - strikePower * 0.011, 0.022, 0.045),
+            flickerSeed: Math.random() * 100,
+            lastEmberProgress: -1
+          });
+        }
+
+        const slipScale = isBurst ? 0.008 : 0.0038;
+        slipOffsetX = (Math.random() - 0.5) * minDim * slipScale * (0.5 + strikePower * 0.6);
+        slipOffsetY = (Math.random() - 0.5) * minDim * slipScale * (0.4 + strikePower * 0.5) + flowDir * minDim * 0.002;
+        currentBeadSpeed = Math.min(0.024, currentBeadSpeed + (isBurst ? 0.013 : 0.004 * strikePower * state.recoveryMix));
+
+        while (bolts.length > 8) bolts.shift();
+        while (embers.length > 140) embers.shift();
+      }
+
+      function collectVisibleSegments(branch, leaderProgress, out) {
+        if (!branch || leaderProgress < branch.startProgress) return;
+        const pts = branch.points;
+        if (!pts || pts.length < 2) return;
+
+        const visiblePts = [pts[0]];
+        let tip = pts[0];
+
+        for (let i = 1; i < pts.length; i++) {
+          const prev = pts[i - 1];
+          const curr = pts[i];
+          if (leaderProgress >= curr.progress) {
+            visiblePts.push(curr);
+            tip = curr;
+          } else {
+            const span = Math.max(0.0001, curr.progress - prev.progress);
+            const localT = clamp((leaderProgress - prev.progress) / span, 0, 1);
+            tip = {
+              x: lerp(prev.x, curr.x, localT),
+              y: lerp(prev.y, curr.y, localT),
+              progress: leaderProgress
+            };
+            visiblePts.push(tip);
+            break;
+          }
+        }
+
+        out.push({
+          depth: branch.depth,
+          color: branch.color,
+          width: branch.width,
+          points: visiblePts,
+          tip
+        });
+
+        if (Array.isArray(branch.children)) {
+          for (const child of branch.children) {
+            if (leaderProgress >= child.startProgress) {
+              collectVisibleSegments(child, leaderProgress, out);
+            }
+          }
+        }
+      }
+
+      function drawPropagatedBolt(ctx2d, bolt, now) {
+        const segments = [];
+        collectVisibleSegments(bolt.tree, bolt.progress, segments);
+        if (bolt.secondaryTree && bolt.progress > 0.42) {
+          collectVisibleSegments(bolt.secondaryTree, bolt.progress, segments);
+        }
+        if (segments.length === 0) return;
+
+        const isGrowing = bolt.phase === "growing";
+        const lifeCurve = isGrowing ? 1 : Math.pow(clamp(bolt.life, 0, 1), 1.85);
+        const flicker = 0.78 + 0.22 * Math.sin(now * 0.055 + bolt.flickerSeed);
+
+        ctx2d.lineCap = "round";
+        ctx2d.lineJoin = "round";
+
+        for (const seg of segments) {
+          const depthFade = Math.pow(0.68, seg.depth);
+          const alpha = lifeCurve * flicker * depthFade * 0.16;
+          if (alpha <= 0.008) continue;
+          ctx2d.strokeStyle = rgba(seg.color, alpha);
+          ctx2d.lineWidth = seg.width * (2.0 + bolt.power * 1.0) * (isGrowing ? 1 : 0.72 + 0.28 * lifeCurve);
+          ctx2d.beginPath();
+          ctx2d.moveTo(seg.points[0].x, seg.points[0].y);
+          for (let i = 1; i < seg.points.length; i++) ctx2d.lineTo(seg.points[i].x, seg.points[i].y);
+          ctx2d.stroke();
+        }
+
+        for (const seg of segments) {
+          const depthFade = Math.pow(0.7, seg.depth);
+          const decayFactor = isGrowing ? 1 : (0.3 + 0.7 * Math.pow(bolt.life, 1.45 + seg.depth * 0.3));
+          const alpha = lifeCurve * flicker * depthFade * decayFactor * 0.72;
+          if (alpha <= 0.01) continue;
+          ctx2d.strokeStyle = rgba(seg.color, alpha);
+          ctx2d.lineWidth = Math.max(0.45, seg.width * (0.82 + bolt.power * 0.3) * decayFactor);
+          ctx2d.beginPath();
+          ctx2d.moveTo(seg.points[0].x, seg.points[0].y);
+          for (let i = 1; i < seg.points.length; i++) ctx2d.lineTo(seg.points[i].x, seg.points[i].y);
+          ctx2d.stroke();
+        }
+
+        if (isGrowing) {
+          const tip = segments[0].tip;
+          const tipRadius = 1.9 + bolt.power * 2.1;
+          const tipGrad = ctx2d.createRadialGradient(tip.x, tip.y, 0.2, tip.x, tip.y, tipRadius * 1.9);
+          tipGrad.addColorStop(0, rgba(bolt.color, 0.95));
+          tipGrad.addColorStop(0.55, rgba(bolt.color, 0.45));
+          tipGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+          ctx2d.fillStyle = tipGrad;
+          ctx2d.beginPath();
+          ctx2d.arc(tip.x, tip.y, tipRadius * 1.9, 0, Math.PI * 2);
+          ctx2d.fill();
+        }
+      }
+
+      function buildBoltPath(cx, cy, s, scaleFactor = 1) {
+        const path = new Path2D();
+        const k = s * scaleFactor;
+        path.moveTo(cx + k * 0.22, cy - k * 1.04);
+        path.lineTo(cx - k * 0.55, cy - k * 0.05);
+        path.lineTo(cx + k * 0.02, cy - k * 0.05);
+        path.lineTo(cx - k * 0.28, cy + k * 1.04);
+        path.lineTo(cx + k * 0.58, cy - k * 0.14);
+        path.lineTo(cx + k * 0.02, cy - k * 0.14);
+        path.closePath();
+        return path;
+      }
+
+      function getBoltVertices(cx, cy, s) {
+        return [
+          { x: cx + s * 0.22, y: cy - s * 1.04 },
+          { x: cx - s * 0.55, y: cy - s * 0.05 },
+          { x: cx + s * 0.02, y: cy - s * 0.05 },
+          { x: cx - s * 0.28, y: cy + s * 1.04 },
+          { x: cx + s * 0.58, y: cy - s * 0.14 },
+          { x: cx + s * 0.02, y: cy - s * 0.14 }
+        ];
+      }
+
+      function pointOnBoltPerimeter(verts, t) {
+        const n = verts.length;
+        const wrapped = ((t % 1) + 1) % 1;
+        const scaled = wrapped * n;
+        const idx = Math.floor(scaled) % n;
+        const next = (idx + 1) % n;
+        const localT = scaled - Math.floor(scaled);
+        return {
+          x: lerp(verts[idx].x, verts[next].x, localT),
+          y: lerp(verts[idx].y, verts[next].y, localT)
+        };
+      }
+
+      function drawEdgeCrawler(ctx2d, verts, tStart, tEnd, jitter, color, alpha, width) {
+        const steps = 8;
+        ctx2d.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const pt = pointOnBoltPerimeter(verts, lerp(tStart, tEnd, u));
+          const env = Math.sin(u * Math.PI);
+          const ox = (Math.random() - 0.5) * 2 * jitter * env;
+          const oy = (Math.random() - 0.5) * 2 * jitter * env;
+          if (i === 0) ctx2d.moveTo(pt.x + ox, pt.y + oy);
+          else ctx2d.lineTo(pt.x + ox, pt.y + oy);
+        }
+        ctx2d.strokeStyle = rgba(color, alpha);
+        ctx2d.lineWidth = width;
+        ctx2d.lineCap = "round";
+        ctx2d.lineJoin = "round";
+        ctx2d.stroke();
+      }
+
+      function drawOfflineBreakMarks(ctx2d, cx, cy, boltScale, now) {
+        const blink = 0.42 + 0.36 * Math.sin(now * 0.0045);
+        const gap = boltScale * 0.14;
+        const slash = boltScale * 0.24;
+
+        ctx2d.save();
+        ctx2d.strokeStyle = rgba(RED, blink);
+        ctx2d.lineWidth = Math.max(1.6, boltScale * 0.085);
+        ctx2d.lineCap = "round";
+
+        ctx2d.beginPath();
+        ctx2d.moveTo(cx - boltScale * 0.72 - gap, cy - boltScale * 0.48);
+        ctx2d.lineTo(cx - boltScale * 0.72 - gap - slash * 0.65, cy - boltScale * 0.48 - slash * 0.65);
+        ctx2d.stroke();
+
+        ctx2d.beginPath();
+        ctx2d.moveTo(cx + boltScale * 0.72 + gap, cy + boltScale * 0.48);
+        ctx2d.lineTo(cx + boltScale * 0.72 + gap + slash * 0.65, cy + boltScale * 0.48 + slash * 0.65);
+        ctx2d.stroke();
+
+        ctx2d.setLineDash([boltScale * 0.12, boltScale * 0.12]);
+        ctx2d.strokeStyle = rgba(SLATE, blink * 0.75);
+        ctx2d.lineWidth = Math.max(1.1, boltScale * 0.045);
+        ctx2d.beginPath();
+        ctx2d.moveTo(cx - boltScale * 0.75, cy);
+        ctx2d.lineTo(cx + boltScale * 0.75, cy);
+        ctx2d.stroke();
+        ctx2d.restore();
+      }
+
+      function drawDimmedReferenceBolt(ctx2d, cx, cy, boltScale, dimMix) {
+        const outerGrad = ctx2d.createLinearGradient(cx, cy - boltScale * 1.04, cx, cy + boltScale * 1.04);
+        outerGrad.addColorStop(0, rgba({ r: 120, g: 52, b: 54 }, 0.85 * dimMix));
+        outerGrad.addColorStop(0.5, rgba({ r: 92, g: 76, b: 62 }, 0.82 * dimMix));
+        outerGrad.addColorStop(1, rgba({ r: 34, g: 94, b: 62 }, 0.85 * dimMix));
+
+        const innerGrad = ctx2d.createLinearGradient(cx, cy - boltScale * 1.04, cx, cy + boltScale * 1.04);
+        innerGrad.addColorStop(0, rgba({ r: 62, g: 34, b: 36 }, 0.9 * dimMix));
+        innerGrad.addColorStop(0.5, rgba({ r: 52, g: 46, b: 40 }, 0.9 * dimMix));
+        innerGrad.addColorStop(1, rgba({ r: 24, g: 52, b: 39 }, 0.9 * dimMix));
+
+        ctx2d.save();
+        ctx2d.lineJoin = "round";
+
+        // Soft outer halo
+        const haloPath = buildBoltPath(cx, cy, boltScale, 1.05);
+        ctx2d.strokeStyle = rgba({ r: 24, g: 29, b: 33 }, 0.65 * dimMix);
+        ctx2d.lineWidth = Math.max(4, boltScale * 0.16);
+        ctx2d.stroke(haloPath);
+
+        // Main body
+        const mainPath = buildBoltPath(cx, cy, boltScale, 1);
+        ctx2d.fillStyle = innerGrad;
+        ctx2d.fill(mainPath);
+        ctx2d.strokeStyle = outerGrad;
+        ctx2d.lineWidth = Math.max(2, boltScale * 0.075);
+        ctx2d.stroke(mainPath);
+
+        // Nested inner contour lines matching the reference image
+        const midPath = buildBoltPath(cx, cy, boltScale, 0.72);
+        ctx2d.strokeStyle = rgba({ r: 108, g: 74, b: 58 }, 0.42 * dimMix);
+        ctx2d.lineWidth = Math.max(1.2, boltScale * 0.04);
+        ctx2d.stroke(midPath);
+
+        const corePath = buildBoltPath(cx, cy, boltScale, 0.42);
+        ctx2d.strokeStyle = rgba({ r: 78, g: 64, b: 54 }, 0.34 * dimMix);
+        ctx2d.lineWidth = Math.max(1, boltScale * 0.03);
+        ctx2d.stroke(corePath);
+
+        ctx2d.restore();
+      }
+
+      function updatePanelReadout(state) {
+        if (isEmbed) return;
+        if (!isConnected) {
+          ratioText.textContent = "خاموش (قطع اتصال)";
+          intensityBadge.textContent = "OFF";
+          balanceDot.style.backgroundColor = `rgb(${SLATE.r}, ${SLATE.g}, ${SLATE.b})`;
+          return;
+        }
+        if (isPaused) {
+          ratioText.textContent = "مکث (چشمک‌زن)";
+          intensityBadge.textContent = "PAUSE";
+          balanceDot.style.backgroundColor = `rgb(${AMBER.r}, ${AMBER.g}, ${AMBER.b})`;
+          return;
+        }
+        if (state.isNoData) {
+          ratioText.textContent = "قطع ارتباط (No-Data)";
+          intensityBadge.textContent = "OFF";
+          balanceDot.style.backgroundColor = `rgb(${SLATE.r}, ${SLATE.g}, ${SLATE.b})`;
+          return;
+        }
+        const redPct = Math.round(state.ratio * 100);
+        const greenPct = 100 - redPct;
+        ratioText.textContent = state.isIdle
+          ? "بیکار: قرمز / سبز"
+          : `توازن: ${redPct}% قرمز / ${greenPct}% سبز`;
+        intensityBadge.textContent = `${Math.round(state.intensity * 100)}%`;
+        balanceDot.style.backgroundColor = `rgb(${state.midColor.r}, ${state.midColor.g}, ${state.midColor.b})`;
+      }
+
+      function render(now) {
+        if (isHiddenPaused) {
+          rafId = null;
+          return;
+        }
+
+        try {
+          if (isConnected && !isPaused) {
+            smoothed.downloadBps = lerp(smoothed.downloadBps, metrics.downloadBps, 0.14);
+            smoothed.uploadBps = lerp(smoothed.uploadBps, metrics.uploadBps, 0.14);
+            if (!isInvalidPing(metrics.pingMs)) {
+              smoothed.pingMs = lerp(smoothed.pingMs, metrics.pingMs, 0.12);
+            }
+          }
+
+          ctx.clearRect(0, 0, viewWidth, viewHeight);
+
+          const bounds = getSafeBounds();
+          const minDim = bounds.minDim;
+          const boltScale = minDim * 0.28;
+          const state = computeState();
+          const {
+            total,
+            isNoData,
+            isIdle,
+            ratio,
+            flowDir,
+            strikePower,
+            strikeIntervalMs,
+            intensity,
+            dominantColor,
+            midColor,
+            recoveryMix,
+            powerMix
+          } = state;
+          const dualActive = !isIdle && ratio > 0.15 && ratio < 0.85;
+          updatePanelReadout(state);
+
+          // Pause mode: clean blinking lightning silhouette
+          if (isConnected && isPaused) {
+            const cx = viewWidth * 0.5;
+            const cy = viewHeight * 0.5;
+            const blink = 0.22 + 0.78 * (0.5 + 0.5 * Math.sin(now * 0.0065));
+            const boltPath = buildBoltPath(cx, cy, boltScale);
+            const vertGrad = ctx.createLinearGradient(cx, cy - boltScale * 1.04, cx, cy + boltScale * 1.04);
+            vertGrad.addColorStop(0, rgba(RED, 0.9 * blink));
+            vertGrad.addColorStop(0.5, rgba(midColor, 0.88 * blink));
+            vertGrad.addColorStop(1, rgba(GREEN, 0.9 * blink));
+
+            const auraR = Math.min(minDim * 0.45, boltScale * 1.25);
+            const auraGrad = ctx.createRadialGradient(cx, cy, boltScale * 0.1, cx, cy, auraR);
+            auraGrad.addColorStop(0, rgba(midColor, 0.16 * blink));
+            auraGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+            ctx.fillStyle = auraGrad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.save();
+            ctx.lineJoin = "round";
+            ctx.lineWidth = Math.max(2, minDim * 0.056);
+            ctx.strokeStyle = rgba(midColor, 0.28 * blink);
+            ctx.stroke(boltPath);
+            ctx.fillStyle = vertGrad;
+            ctx.fill(boltPath);
+            ctx.strokeStyle = vertGrad;
+            ctx.lineWidth = Math.max(1.2, minDim * 0.024);
+            ctx.stroke(boltPath);
+            ctx.restore();
+
+            rafId = requestAnimationFrame(render);
+            return;
+          }
+
+          slipOffsetX *= 0.45;
+          slipOffsetY *= 0.45;
+          const vibAmp = (!isConnected || isNoData)
+            ? 0
+            : minDim * (isIdle ? 0.0005 : 0.001 + intensity * 0.0022 + frameFlash * 0.0022) * recoveryMix * powerMix;
+          const vibX = (Math.random() - 0.5) * 2 * vibAmp + slipOffsetX * powerMix;
+          const vibY = (Math.random() - 0.5) * 2 * vibAmp + slipOffsetY * powerMix;
+          const cx = viewWidth * 0.5 + vibX;
+          const cy = viewHeight * 0.5 + vibY;
+
+          if (isConnected && !isNoData && now - lastStrikeTime >= strikeIntervalMs) {
+            lastStrikeTime = now;
+            spawnFractalStrike(state, bounds, false);
+            frameFlash = Math.min(1, frameFlash + 0.22 * strikePower);
+          }
+
+          if (isConnected && !isIdle && embers.length < 140 && now - lastBurstTime >= Math.max(70, strikeIntervalMs * 0.45)) {
+            lastBurstTime = now;
+            const angle = Math.random() * Math.PI * 2;
+            const r = minDim * 0.2;
+            const col = !dualActive ? (ratio >= 0.85 ? RED : GREEN) : (Math.random() < ratio ? RED : GREEN);
+            embers.push({
+              x: Math.cos(angle) * r,
+              y: Math.sin(angle) * r,
+              vx: Math.cos(angle) * (0.4 + Math.random() * 0.9),
+              vy: Math.sin(angle) * (0.4 + Math.random() * 0.9) + flowDir * 0.65,
+              radius: 0.8 + Math.random() * 1.15,
+              color: col,
+              life: 0.65,
+              decay: 0.025 + Math.random() * 0.022
+            });
+          }
+
+          const pulse = isNoData
+            ? 0.72 + 0.14 * Math.sin(now * 0.0032)
+            : 0.95 + 0.05 * Math.sin(now * (0.005 + intensity * 0.01)) + tickPulse * 0.06;
+          const veinStep = (0.012 + intensity * 0.03 + tickPulse * 0.02) * (flowDir >= 0 ? 1 : -1) * Math.max(0.15, recoveryMix) * powerMix;
+          boltEnergyPhase = (boltEnergyPhase + veinStep + 1) % 1;
+
+          const targetBeadSpeed = (!isConnected || isNoData)
+            ? 0
+            : isIdle
+              ? 0.0022
+              : (0.0045 + intensity * 0.0115 + tickPulse * 0.006) * recoveryMix * powerMix;
+          currentBeadSpeed = lerp(currentBeadSpeed, targetBeadSpeed, (!isConnected || isNoData) ? 0.08 : 0.02);
+          rimWavePhase = (rimWavePhase + currentBeadSpeed) % 1;
+
+          const auraR = Math.min(minDim * 0.48, boltScale * (1.35 + intensity * 0.3));
+          const auraGrad = ctx.createRadialGradient(cx, cy, boltScale * 0.12, cx, cy, auraR);
+          auraGrad.addColorStop(0, rgba(midColor, (isNoData ? 0.09 * pulse : 0.16 * intensity + frameFlash * 0.09 + tickPulse * 0.06) * powerMix));
+          auraGrad.addColorStop(0.6, rgba(midColor, (isNoData ? 0.02 : 0.04 * intensity) * powerMix));
+          auraGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+          ctx.fillStyle = auraGrad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.globalCompositeOperation = "lighter";
+
+          for (let i = bolts.length - 1; i >= 0; i--) {
+            const b = bolts[i];
+            if (b.phase === "growing") {
+              b.progress = Math.min(1, b.progress + b.growthRate);
+              if (b.progress - b.lastEmberProgress > 0.18 && embers.length < 140) {
+                b.lastEmberProgress = b.progress;
+                const segs = [];
+                collectVisibleSegments(b.tree, b.progress, segs);
+                const tip = segs.length > 0 ? segs[segs.length - 1].tip : b.startNode;
+                const driftA = Math.random() * Math.PI * 2;
+                const driftV = (0.25 + Math.random() * 0.85) * (0.5 + b.speedScale * 0.45);
+                embers.push({
+                  x: tip.x,
+                  y: tip.y,
+                  vx: Math.cos(driftA) * driftV,
+                  vy: Math.sin(driftA) * driftV + flowDir * 0.5,
+                  radius: 0.8 + Math.random() * 1.2 * b.power,
+                  color: b.color,
+                  life: 0.7,
+                  decay: 0.022 + Math.random() * 0.02
+                });
+              }
+              if (b.progress >= 1) {
+                b.phase = "afterglow";
+                frameFlash = Math.min(1, frameFlash + 0.14 * b.power);
+              }
+            } else {
+              b.life -= b.decay * ((!isConnected || isNoData) ? 2.8 : 1);
+            }
+            drawPropagatedBolt(ctx, b, now);
+            if (b.phase === "afterglow" && b.life <= 0) bolts.splice(i, 1);
+          }
+
+          for (let i = embers.length - 1; i >= 0; i--) {
+            const em = embers[i];
+            em.x += em.vx;
+            em.y += em.vy;
+            em.vx *= 0.94;
+            em.vy *= 0.94;
+            em.life -= em.decay * ((!isConnected || isNoData) ? 2.6 : 1);
+            if (em.life <= 0) {
+              embers.splice(i, 1);
+              continue;
+            }
+            const alpha = Math.pow(em.life, 1.4) * (0.55 + strikePower * 0.42);
+            ctx.beginPath();
+            ctx.arc(em.x, em.y, em.radius * (0.5 + em.life * 0.6), 0, Math.PI * 2);
+            ctx.fillStyle = rgba(em.color, alpha);
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Dimmed reference silhouette (smoothly fades in when disconnected)
+          const dimMix = 1 - powerMix;
+          if (dimMix > 0.01) {
+            drawDimmedReferenceBolt(ctx, cx, cy, boltScale, dimMix);
+          }
+
+          // Active colored bolt (smoothly fades out when disconnected)
+          if (powerMix > 0.01) {
+            const boltPath = buildBoltPath(cx, cy, boltScale);
+            const boltVerts = getBoltVertices(cx, cy, boltScale);
+            const vertGrad = ctx.createLinearGradient(cx, cy - boltScale * 1.04, cx, cy + boltScale * 1.04);
+
+            const topCol = isNoData ? lerpColor(SLATE, RED, 0.45) : (isIdle ? RED : lerpColor(RED, dominantColor, 0.35));
+            const botCol = isNoData ? SLATE : (isIdle ? GREEN : lerpColor(GREEN, dominantColor, 0.35));
+
+            vertGrad.addColorStop(0, rgba(topCol, (isNoData ? 0.42 * pulse : (isIdle ? 0.9 : (0.55 + intensity * 0.42) * pulse)) * powerMix));
+            vertGrad.addColorStop(0.5, rgba(midColor, (isNoData ? 0.34 * pulse : (isIdle ? 0.88 : (0.58 + intensity * 0.4) * pulse)) * powerMix));
+            vertGrad.addColorStop(1, rgba(botCol, (isNoData ? 0.38 * pulse : (isIdle ? 0.9 : (0.55 + intensity * 0.42) * pulse)) * powerMix));
+
+            ctx.save();
+
+            if (!isNoData && frameFlash > 0.35) {
+              const ghostPath = buildBoltPath(cx - slipOffsetX * 1.2, cy - slipOffsetY * 1.2, boltScale);
+              ctx.strokeStyle = rgba(dominantColor, (frameFlash - 0.35) * 0.25 * powerMix);
+              ctx.lineWidth = Math.max(1.0, minDim * 0.02);
+              ctx.stroke(ghostPath);
+            }
+
+            ctx.lineJoin = "round";
+            ctx.lineWidth = Math.max(2, minDim * 0.062);
+            ctx.strokeStyle = rgba(midColor, (isNoData ? 0.16 : (isIdle ? 0.35 : 0.34 + intensity * 0.28)) * powerMix);
+            ctx.stroke(boltPath);
+
+            ctx.fillStyle = vertGrad;
+            ctx.fill(boltPath);
+
+            if (!isNoData && total > 1) {
+              ctx.save();
+              ctx.clip(boltPath);
+              for (let v = 0; v < 4; v++) {
+                const vp = (boltEnergyPhase + v / 4) % 1;
+                const vy = cy - boltScale * 1.1 + vp * boltScale * 2.2;
+                const veinColor = vp < 0.5
+                  ? lerpColor(topCol, midColor, vp * 2)
+                  : lerpColor(midColor, botCol, (vp - 0.5) * 2);
+                const veinAlpha = Math.sin(vp * Math.PI) * (0.16 + intensity * 0.24 + frameFlash * 0.16 + tickPulse * 0.12) * recoveryMix * powerMix;
+                if (veinAlpha <= 0.01) continue;
+                ctx.beginPath();
+                ctx.moveTo(cx - boltScale * 0.65, vy - boltScale * 0.18);
+                ctx.lineTo(cx - boltScale * 0.12, vy + (Math.sin(now * 0.015 + v) * boltScale * 0.06));
+                ctx.lineTo(cx + boltScale * 0.18, vy + (Math.cos(now * 0.015 + v) * boltScale * 0.06));
+                ctx.lineTo(cx + boltScale * 0.65, vy + boltScale * 0.18);
+                ctx.strokeStyle = rgba(veinColor, veinAlpha);
+                ctx.lineWidth = Math.max(0.8, boltScale * (0.045 + intensity * 0.03));
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+
+            ctx.strokeStyle = vertGrad;
+            ctx.lineWidth = Math.max(1.2, minDim * 0.025);
+            ctx.stroke(boltPath);
+
+            if (isNoData) {
+              drawOfflineBreakMarks(ctx, cx, cy, boltScale, now);
+            } else {
+              const rimWave = 0.5 + 0.5 * Math.sin(now * (0.01 + intensity * 0.016));
+              const rimAlpha = (isIdle
+                ? 0.24 + rimWave * 0.18
+                : clamp((0.18 + rimWave * 0.36) * intensity + frameFlash * 0.35 + tickPulse * 0.15, 0.08, 0.88)) * powerMix;
+              ctx.strokeStyle = rgba(dominantColor, rimAlpha);
+              ctx.lineWidth = Math.max(1.0, minDim * (0.011 + rimWave * 0.009 + frameFlash * 0.007));
+              ctx.stroke(boltPath);
+
+              if (!isIdle && powerMix > 0.35) {
+                if (Math.random() < (0.08 + intensity * 0.16) * recoveryMix * powerMix && edgeCrawlers.length < 4) {
+                  const tStart = Math.random();
+                  edgeCrawlers.push({
+                    tStart,
+                    tEnd: tStart + 0.12 + Math.random() * 0.14,
+                    color: !dualActive ? (ratio >= 0.85 ? RED : GREEN) : (Math.random() < ratio ? RED : GREEN),
+                    life: 1,
+                    decay: 0.055 + Math.random() * 0.04,
+                    speed: (Math.random() < 0.5 ? 1 : -1) * (0.008 + intensity * 0.016)
+                  });
+                }
+                ctx.save();
+                ctx.globalCompositeOperation = "lighter";
+                for (let i = edgeCrawlers.length - 1; i >= 0; i--) {
+                  const c = edgeCrawlers[i];
+                  c.tStart += c.speed;
+                  c.tEnd += c.speed;
+                  c.life -= c.decay;
+                  if (c.life <= 0) {
+                    edgeCrawlers.splice(i, 1);
+                    continue;
+                  }
+                  drawEdgeCrawler(
+                    ctx,
+                    boltVerts,
+                    c.tStart,
+                    c.tEnd,
+                    minDim * 0.011,
+                    c.color,
+                    c.life * (0.55 + intensity * 0.3) * powerMix,
+                    Math.max(0.65, minDim * 0.0045)
+                  );
+                }
+                ctx.restore();
+              }
+
+              const trailSteps = 3;
+              for (let t = trailSteps; t >= 0; t--) {
+                const tp = (rimWavePhase - t * 0.022 + 1) % 1;
+                const pt = pointOnBoltPerimeter(boltVerts, tp);
+                const falloff = 1 - t / (trailSteps + 1);
+                const beadR = minDim * (0.03 * falloff + 0.005);
+                const beadColor = t === 0 ? dominantColor : midColor;
+                const beadGrad = ctx.createRadialGradient(pt.x, pt.y, 0.3, pt.x, pt.y, beadR);
+                beadGrad.addColorStop(0, rgba(beadColor, (isIdle ? 0.5 : 0.8) * falloff * Math.max(0.25, recoveryMix) * powerMix));
+                beadGrad.addColorStop(0.55, rgba(beadColor, 0.3 * falloff * Math.max(0.25, recoveryMix) * powerMix));
+                beadGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+                ctx.fillStyle = beadGrad;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, beadR, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+
+            ctx.restore();
+          }
+
+          frameFlash = Math.max(0, frameFlash - 0.065);
+          tickPulse = Math.max(0, tickPulse - 0.045);
+        } catch (_err) {
+          // Keep loop resilient
+        }
+
+        rafId = requestAnimationFrame(render);
+      }
+
+      function pauseLoop() {
+        isHiddenPaused = true;
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      }
+
+      function resumeLoop() {
+        if (!isHiddenPaused) return;
+        isHiddenPaused = false;
+        lastStrikeTime = performance.now();
+        rafId = requestAnimationFrame(render);
+      }
+
+      function setPausedState(nextPaused) {
+        if (!isConnected) return;
+        isPaused = Boolean(nextPaused);
+        if (isPaused) {
+          frameFlash = 0;
+          tickPulse = 0;
+        } else {
+          lastStrikeTime = performance.now();
+        }
+        syncControlsFromMetrics();
+      }
+
+      function setConnectedState(nextConnected) {
+        isConnected = Boolean(nextConnected);
+        if (!isConnected) {
+          isPaused = false;
+          frameFlash = 0;
+          tickPulse = 0;
+          currentBeadSpeed = 0;
+          edgeCrawlers.length = 0;
+        } else {
+          smoothed.recoveryMix = isInvalidPing(metrics.pingMs) ? 0 : 0.15;
+          currentBeadSpeed = 0.001;
+          lastStrikeTime = performance.now();
+        }
+        syncControlsFromMetrics();
+      }
+
+      if (dlSlider) {
+        dlSlider.addEventListener("input", () => {
+          metrics.downloadBps = Number(dlSlider.value) * 1024;
+          dlValue.textContent = formatSpeed(metrics.downloadBps);
+          if (isConnected && !isInvalidPing(metrics.pingMs) && !isPaused) tickPulse = Math.min(1, tickPulse + 0.35);
+        });
+      }
+      if (ulSlider) {
+        ulSlider.addEventListener("input", () => {
+          metrics.uploadBps = Number(ulSlider.value) * 1024;
+          ulValue.textContent = formatSpeed(metrics.uploadBps);
+          if (isConnected && !isInvalidPing(metrics.pingMs) && !isPaused) tickPulse = Math.min(1, tickPulse + 0.35);
+        });
+      }
+      if (pingSlider) {
+        pingSlider.addEventListener("input", () => {
+          const wasOffline = isInvalidPing(metrics.pingMs);
+          metrics.pingMs = Number(pingSlider.value);
+          if (wasOffline) {
+            smoothed.recoveryMix = 0;
+            currentBeadSpeed = 0.001;
+          }
+          syncControlsFromMetrics();
+          if (isConnected && !isPaused) tickPulse = Math.min(1, tickPulse + (wasOffline ? 0.1 : 0.25));
+        });
+      }
+      if (timeoutBtn) {
+        timeoutBtn.addEventListener("click", () => {
+          metrics.pingMs = -1;
+          currentBeadSpeed = 0;
+          smoothed.recoveryMix = 0;
+          frameFlash = 0;
+          tickPulse = 0;
+          syncControlsFromMetrics();
+        });
+      }
+      if (connBtn) {
+        connBtn.addEventListener("click", () => {
+          setConnectedState(!isConnected);
+        });
+      }
+      if (pauseBtn) {
+        pauseBtn.addEventListener("click", () => {
+          setPausedState(!isPaused);
+        });
+      }
+      if (collapseBtn) {
+        collapseBtn.addEventListener("click", () => {
+          const collapsed = panel.classList.toggle("panel-collapsed");
+          collapseBtn.textContent = collapsed ? "باز" : "جمع";
+          collapseBtn.setAttribute("aria-expanded", String(!collapsed));
+        });
+      }
+      if (bgToggleBtn) {
+        bgToggleBtn.addEventListener("click", () => {
+          applyBgMode(bgModes[(bgIndex + 1) % bgModes.length]);
+        });
+      }
+      if (burstBtn) {
+        burstBtn.addEventListener("click", () => {
+          isConnected = true;
+          isPaused = false;
+          metrics.downloadBps = 7500 * 1024;
+          metrics.uploadBps = 6200 * 1024;
+          metrics.pingMs = 22;
+          smoothed.downloadBps = metrics.downloadBps;
+          smoothed.uploadBps = metrics.uploadBps;
+          smoothed.pingMs = metrics.pingMs;
+          smoothed.recoveryMix = 1;
+          syncControlsFromMetrics();
+          const burstState = computeState();
+          burstState.strikePower = 1.12;
+          burstState.speedScale = 1.15;
+          burstState.maxDepth = 3;
+          spawnFractalStrike(burstState, getSafeBounds(), true);
+          frameFlash = 0.9;
+          tickPulse = 1;
+        });
+      }
+
+      document.querySelectorAll(".preset-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const preset = btn.getAttribute("data-preset");
+          const wasOffline = isInvalidPing(metrics.pingMs);
+          if (preset === "idle") {
+            metrics.downloadBps = 0;
+            metrics.uploadBps = 0;
+            metrics.pingMs = 240;
+          } else if (preset === "dl") {
+            metrics.downloadBps = 6800 * 1024;
+            metrics.uploadBps = 220 * 1024;
+            metrics.pingMs = 95;
+          } else if (preset === "ul") {
+            metrics.downloadBps = 200 * 1024;
+            metrics.uploadBps = 6500 * 1024;
+            metrics.pingMs = 90;
+          } else if (preset === "balanced") {
+            metrics.downloadBps = 3600 * 1024;
+            metrics.uploadBps = 3600 * 1024;
+            metrics.pingMs = 65;
+          }
+          if (wasOffline) {
+            smoothed.recoveryMix = 0;
+            currentBeadSpeed = 0.001;
+          }
+          syncControlsFromMetrics();
+          if (isConnected && !isPaused) tickPulse = Math.min(1, tickPulse + (wasOffline ? 0.12 : 0.55));
+        });
+      });
+
+      window.updateTelemetry = function updateTelemetry(dlBytesPerSec, ulBytesPerSec, pingMs) {
+        const wasOffline = isInvalidPing(metrics.pingMs);
+        if (typeof dlBytesPerSec === "number" && Number.isFinite(dlBytesPerSec)) {
+          metrics.downloadBps = Math.max(0, dlBytesPerSec);
+        }
+        if (typeof ulBytesPerSec === "number" && Number.isFinite(ulBytesPerSec)) {
+          metrics.uploadBps = Math.max(0, ulBytesPerSec);
+        }
+        if (pingMs === null || pingMs === undefined || isInvalidPing(pingMs)) {
+          metrics.pingMs = -1;
+          smoothed.recoveryMix = 0;
+        } else {
+          metrics.pingMs = pingMs;
+          if (wasOffline) {
+            smoothed.recoveryMix = 0;
+            currentBeadSpeed = 0.001;
+          } else if (isConnected && !isPaused) {
+            tickPulse = Math.min(1, tickPulse + 0.65);
+          }
+        }
+        syncControlsFromMetrics();
+      };
+
+      window.setLightningMetrics = function setLightningMetrics(next) {
+        if (!next || typeof next !== "object") return;
+        window.updateTelemetry(next.downloadBps, next.uploadBps, next.pingMs);
+      };
+
+      window.setConnectedState = setConnectedState;
+      window.setPausedState = setPausedState;
+      window.pauseLightning = () => setPausedState(true);
+      window.resumeLightning = () => setPausedState(false);
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) pauseLoop();
+        else resumeLoop();
+      });
+
+      parseQueryParams();
+      applyHashBackground();
+      resizeCanvas();
+
+      window.addEventListener("resize", resizeCanvas, { passive: true });
+      window.addEventListener("hashchange", applyHashBackground, { passive: true });
+
+      rafId = requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>

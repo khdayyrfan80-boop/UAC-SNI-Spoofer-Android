@@ -184,6 +184,7 @@ internal fun EngineHomeCard(
     val up = remember { mutableStateListOf<Long>() }
     var seconds by remember { mutableStateOf(0L) }
     var ping by remember { mutableStateOf<Long?>(null) }
+    var pingTried by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -207,6 +208,7 @@ internal fun EngineHomeCard(
         while (true) {
             if (!LivePing.shouldDefer(context)) {
                 ping = withContext(Dispatchers.IO) { runCatching { LivePing.measure(context) }.getOrNull() }
+                pingTried = true
             }
             delay(LivePing.INTERVAL_MS)
         }
@@ -231,8 +233,18 @@ internal fun EngineHomeCard(
         Row(Modifier.fillMaxWidth()) {
             Speed("\u2193 Download", traffic.downloadBytesPerSecond, traffic.downloadBytes, tone, Modifier.weight(1f))
             Speed("\u2191 Upload", traffic.uploadBytesPerSecond, traffic.uploadBytes, green, Modifier.weight(1f))
+            if (xray) {
+                LightningView(
+                    downloadBps = traffic.downloadBytesPerSecond,
+                    uploadBps = traffic.uploadBytesPerSecond,
+                    // Until the first measurement show the weakest ping; a failed one is a real -1.
+                    pingMs = ping ?: if (pingTried) -1L else 450L,
+                    moving = motionEnabled,
+                    modifier = Modifier.size(84.dp),
+                )
+            }
         }
-        Graph(down, up, tone, traffic.downloadBytesPerSecond + traffic.uploadBytesPerSecond, motionEnabled, xray, ping)
+        Graph(down, up, tone, traffic.downloadBytesPerSecond + traffic.uploadBytesPerSecond, motionEnabled, false, ping)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Tile("Ping", ping?.let { "$it ms" } ?: "\u2014", Modifier.weight(1f))
             val country = exit?.countryCode?.ifBlank { null }
