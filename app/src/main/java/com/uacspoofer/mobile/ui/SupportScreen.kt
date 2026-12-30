@@ -114,13 +114,7 @@ internal fun SupportScreen(
             },
         ) {
                 item { SupportSectionLabel(homeText("Application", "برنامه")) }
-                item {
-                    VersionAndUpdateCard(
-                        state = updateState,
-                        onCheckForUpdate = onCheckForUpdate,
-                        onUpdate = onUpdate,
-                    )
-                }
+                item { VersionCard() }
                 item { SupportCredit() }
                 item { Spacer(Modifier.height(8.dp).navigationBarsPadding()) }
         }
@@ -260,125 +254,31 @@ private fun SupportLinkCard(
     }
 }
 
+/** Version number only: this modified build never offers updates. */
 @Composable
-private fun VersionAndUpdateCard(
-    state: UpdateUiState,
-    onCheckForUpdate: () -> Unit,
-    onUpdate: (AppRelease) -> Unit,
-) {
-    val availableRelease = when (state) {
-        is UpdateUiState.Available -> state.release
-        is UpdateUiState.Error -> state.release
-        else -> null
-    }
-    val status = when (state) {
-        UpdateUiState.Idle -> homeText(
-            "Automatic GitHub release checks are enabled",
-            "بررسی خودکار نسخه‌های جدید در ${supportLtr("GitHub")} فعاله",
-        )
-        UpdateUiState.Checking -> homeText(
-            "Checking GitHub Releases…",
-            "در حال بررسی ${supportLtr("GitHub Releases")}…",
-        )
-        UpdateUiState.UpToDate -> homeText("You are using the latest release", "از آخرین نسخه استفاده می‌کنی")
-        is UpdateUiState.Available -> homeText(
-            "Version ${state.release.version} is ready",
-            "نسخه ${supportLtr(state.release.version)} آماده‌ست",
-        )
-        is UpdateUiState.Downloading -> state.progress?.let {
-            homeText("Downloading update… $it%", "در حال دانلود به‌روزرسانی… ${supportLtr("$it%")}")
-        } ?: homeText("Downloading update…", "در حال دانلود به‌روزرسانی…")
-        is UpdateUiState.Ready -> homeText(
-            "Downloaded. Open your Downloads folder and install the file.",
-            "دانلود شد. به پوشهٔ دانلودها برو و فایل رو نصب کن.",
-        )
-        is UpdateUiState.Error -> updateErrorText(state.message, LocalHomePersian.current)
-    }
-    UpdateErrorToLog(state)
-    val readyFile = (state as? UpdateUiState.Ready)?.fileName?.takeIf { CAN_SHOW_DOWNLOADED_UPDATE }
-    val scope = rememberCoroutineScope()
-    val statusColor by animateColorAsState(
-        targetValue = when (state) {
-            UpdateUiState.UpToDate -> UacColors.ConnectedGreen
-            is UpdateUiState.Available -> SupportPurple
-            is UpdateUiState.Error -> UacColors.ErrorRed
-            else -> UacColors.TextSecondary
-        },
-        animationSpec = UacMotion.standard(),
-        label = "updateStatusColor",
-    )
+private fun VersionCard() {
     val shape = RoundedCornerShape(21.dp)
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(ToolCardBrush, shape)
             .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
-            .animateContentSize(UacMotion.size)
             .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.size(43.dp).background(SupportPurple.copy(alpha = 0.13f), RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Outlined.NewReleases, null, tint = SupportPurple, modifier = Modifier.size(23.dp))
-            }
-            Spacer(Modifier.size(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(homeText("Current version", "نسخه فعلی"), color = UacColors.TextSecondary, fontSize = 10.5.sp)
-                Text(
-                    homeLatinDigits(homeLtr("v${BuildConfig.VERSION_NAME}")),
-                    color = UacColors.TextPrimary,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            if (state == UpdateUiState.Checking) {
-                CircularProgressIndicator(modifier = Modifier.size(21.dp), color = SupportPurple, strokeWidth = 2.dp)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            status,
-            modifier = Modifier.fillMaxWidth(),
-            color = statusColor,
-            fontSize = 11.5.sp,
-            textAlign = if (LocalHomePersian.current) TextAlign.Right else TextAlign.Start,
-            style = LocalTextStyle.current.copy(
-                textDirection = if (LocalHomePersian.current) TextDirection.Rtl else TextDirection.Content,
-            ),
-        )
-        Spacer(Modifier.height(12.dp))
-        Button(
-            onClick = {
-                when {
-                    readyFile != null -> scope.launch(Dispatchers.IO) { showDownloadedUpdate(readyFile) }
-                    availableRelease != null -> onUpdate(availableRelease)
-                    else -> onCheckForUpdate()
-                }
-            },
-            enabled = state !is UpdateUiState.Downloading && state != UpdateUiState.Checking,
-            modifier = Modifier.fillMaxWidth().height(43.dp),
-            shape = RoundedCornerShape(13.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6B49C7), contentColor = Color.White),
+        Box(
+            modifier = Modifier.size(43.dp).background(SupportPurple.copy(alpha = 0.13f), RoundedCornerShape(14.dp)),
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                when {
-                    readyFile != null -> Icons.Outlined.FolderOpen
-                    availableRelease != null -> Icons.Outlined.Download
-                    else -> Icons.Outlined.NewReleases
-                },
-                null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.size(7.dp))
+            Icon(Icons.Outlined.NewReleases, null, tint = SupportPurple, modifier = Modifier.size(23.dp))
+        }
+        Spacer(Modifier.size(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(homeText("Current version", "نسخه فعلی"), color = UacColors.TextSecondary, fontSize = 10.5.sp)
             Text(
-                when {
-                    readyFile != null -> homeText("Open folder", "باز کردن پوشه")
-                    availableRelease != null -> homeText("Update now", "همین حالا به‌روزرسانی کن")
-                    else -> homeText("Check for updates", "بررسی نسخه جدید")
-                },
-                fontSize = 12.sp,
+                homeLatinDigits(homeLtr("v${BuildConfig.VERSION_NAME}")),
+                color = UacColors.TextPrimary,
+                fontSize = 19.sp,
                 fontWeight = FontWeight.SemiBold,
             )
         }
