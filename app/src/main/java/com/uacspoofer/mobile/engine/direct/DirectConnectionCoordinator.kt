@@ -616,6 +616,7 @@ class DirectConnectionCoordinator(private val context: VpnService) {
             AppLogRepository.warning(LogSource.XRAY, "UAC Direct: the route carries data but not every check passed; keeping it: ${result.detail}")
             result = result.copy(ok = true)
         }
+        DirectVerifyStore.record(fullyVerified, result.detail)
         if (result.ok) {
             DirectStatusStore.confirmSelectedRoute()
             if (fullyVerified && settings.learnRoutes && sessionNetwork != null && sessionNetwork == memory.network()) {

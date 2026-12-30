@@ -1139,54 +1139,26 @@ private fun HomeScreenContent(
                                 }
                             }
                             Spacer(Modifier.height(if (short) HomeFit.ShortStatsGap else if (compact) 6.dp else 9.dp))
-                            TrafficStatsRow(
-                                accent = stateColors.accent,
-                                compact = compact,
-                                short = short,
-                                modifier = Modifier.fillMaxWidth(neonHome?.trafficWidth ?: 0.86f),
-                            )
-                            Spacer(Modifier.height(if (short) HomeFit.ShortCardGap else if (compact) 8.dp else 12.dp))
-                            AnimatedContent(
-                                targetState = paused,
-                                modifier = Modifier.fillMaxWidth(neonHome?.insightWidth ?: 0.86f),
-                                transitionSpec = {
-                                    fadeIn(UacMotion.standard()).togetherWith(fadeOut(UacMotion.quick())).using(null)
-                                },
-                                label = "home-paused-card",
-                            ) { pausedNow ->
-                                if (pausedNow) {
-                                    HomePausedCard(
-                                        compact = compact,
-                                        onLogClick = { pausedLogsVisible = true },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                } else {
-                                    ConnectionAwareFeatureCard(
-                                        state = state,
-                                        profile = profile,
-                                        accent = stateColors.accent,
-                                        compact = compact,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                }
+                            if (paused) {
+                                HomePausedCard(
+                                    compact = compact,
+                                    onLogClick = { pausedLogsVisible = true },
+                                    modifier = Modifier.fillMaxWidth(neonHome?.insightWidth ?: 0.86f),
+                                )
+                            } else {
+                                EngineHomeCard(
+                                    engine = engineMode,
+                                    state = state,
+                                    profile = profile,
+                                    motionEnabled = motionEnabled,
+                                    modifier = Modifier.fillMaxWidth(0.92f),
+                                )
                             }
                             Spacer(Modifier.height(if (tight) 2.dp else if (compact) 3.dp else 6.dp))
                         }
                     }
                 }
             }
-            AnimatedDottedWave(
-                accent = neonHome?.waveStart ?: stateColors.accent,
-                secondary = neonHome?.waveEnd,
-                glowBlurPx = neonHome?.waveGlowBlur ?: 8f,
-                glowAlpha = neonHome?.waveGlowAlpha ?: 0.72f,
-                motionEnabled = motionEnabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(waveHeight)
-                    .then(if (neonHome != null) Modifier.graphicsLayer { alpha = neonHome.waveAlpha } else Modifier)
-                    .clip(RectangleShape),
-            )
         }
         with(LocalDensity.current) {
             val left = safeDrawingPadding.calculateLeftPadding(LayoutDirection.Ltr)

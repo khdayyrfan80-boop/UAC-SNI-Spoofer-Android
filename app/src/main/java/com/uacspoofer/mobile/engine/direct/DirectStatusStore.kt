@@ -228,6 +228,7 @@ object DirectStatusStore {
 
     internal fun beginIpScan() {
         DirectScanStore.reset()
+        DirectVerifyStore.clear()
         mutable.update { it.copy(ipScan = DirectIpScan()) }
     }
 
@@ -276,6 +277,7 @@ object DirectStatusStore {
 
     fun reset() {
         DirectScanStore.reset()
+        DirectVerifyStore.clear()
         mutable.value = DirectStatus()
     }
 }
