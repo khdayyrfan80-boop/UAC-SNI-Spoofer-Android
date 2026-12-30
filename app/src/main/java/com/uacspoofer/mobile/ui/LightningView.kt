@@ -1,6 +1,7 @@
 package com.uacspoofer.mobile.ui
 
 import android.graphics.Color
+import android.view.ViewGroup
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
@@ -22,6 +23,11 @@ internal fun LightningView(downloadBps: Long, uploadBps: Long, pingMs: Long, mov
         modifier = modifier,
         factory = { context ->
             WebView(context).apply {
+                // Without explicit size the page sees a 0 px high window and draws nothing.
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
                 setBackgroundColor(Color.TRANSPARENT)
                 @Suppress("SetJavaScriptEnabled")
                 settings.javaScriptEnabled = true

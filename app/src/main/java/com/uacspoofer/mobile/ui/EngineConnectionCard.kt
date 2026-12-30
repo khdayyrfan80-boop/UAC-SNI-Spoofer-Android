@@ -240,7 +240,7 @@ internal fun EngineHomeCard(
                     // Until the first measurement show the weakest ping; a failed one is a real -1.
                     pingMs = ping ?: if (pingTried) -1L else 450L,
                     moving = motionEnabled,
-                    modifier = Modifier.size(84.dp),
+                    modifier = Modifier.size(96.dp),
                 )
             }
         }
