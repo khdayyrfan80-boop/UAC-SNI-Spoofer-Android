@@ -3,6 +3,7 @@ package com.uacspoofer.mobile.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +56,7 @@ import com.uacspoofer.mobile.profiles.ProxyProfile
 import com.uacspoofer.mobile.vpn.ExitIpInfoRepository
 import com.uacspoofer.mobile.vpn.LivePing
 import com.uacspoofer.mobile.vpn.TrafficStatsStore
+import com.uacspoofer.mobile.vpn.VpnPauseStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -62,6 +64,7 @@ import kotlinx.coroutines.withContext
 private val green = Color(0xFF4ADE80)
 private val grey = Color(0xFF8A9BB0)
 private const val SAMPLES = 40
+private const val MAX_BPS = 10_000L * 1024
 
 /** Card colour per engine. */
 internal fun engineCardColor(engine: EngineMode) = when (engine) {
@@ -85,6 +88,8 @@ internal fun EngineHomeCard(
     state: ConnectionState,
     profile: ProxyProfile,
     motionEnabled: Boolean,
+    paused: Boolean,
+    onLogClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current.applicationContext
@@ -97,8 +102,9 @@ internal fun EngineHomeCard(
         EngineMode.TOR_WEBTUNNEL -> "Tor"
         EngineMode.XRAY_CF -> "Xray"
     }
-    val tone = engineCardColor(engine)
-    val connected = state == ConnectionState.CONNECTED
+    // While paused nothing goes through the tunnel, so the card turns amber and hides tunnel data.
+    val tone = if (paused) Color(0xFFFFB547) else engineCardColor(engine)
+    val connected = state == ConnectionState.CONNECTED || paused
     val directScan by DirectScanStore.state.collectAsStateWithLifecycle()
     val powRoutes by PowStatusStore.autoRoutes.collectAsStateWithLifecycle()
     val powStatus by PowStatusStore.status.collectAsStateWithLifecycle()
@@ -200,13 +206,13 @@ internal fun EngineHomeCard(
     LaunchedEffect(lookupId) {
         delay(2_000)
         repeat(3) {
-            exitRepository.refresh(profileId)
+            if (!VpnPauseStore.isPaused()) exitRepository.refresh(profileId)
             delay(20_000)
         }
     }
     LaunchedEffect(Unit) {
         while (true) {
-            if (!LivePing.shouldDefer(context)) {
+            if (!VpnPauseStore.isPaused() && !LivePing.shouldDefer(context)) {
                 ping = withContext(Dispatchers.IO) { runCatching { LivePing.measure(context) }.getOrNull() }
                 pingTried = true
             }
@@ -216,9 +222,9 @@ internal fun EngineHomeCard(
 
     Column(frame, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).background(green, CircleShape))
+            Box(Modifier.size(8.dp).background(if (paused) tone else green, CircleShape))
             Text(
-                "  $title", color = Color.White, fontSize = 14.sp,
+                if (paused) "  $title \u00B7 Paused" else "  $title", color = Color.White, fontSize = 14.sp,
                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
             )
             Text(
@@ -227,90 +233,103 @@ internal fun EngineHomeCard(
             )
         }
         Text(
-            if (routeName != null) "$routeName  \u00B7  $address" else "Route: \u2014",
+            when {
+                paused -> "Traffic is not going through the tunnel"
+                routeName != null -> "$routeName  \u00B7  $address"
+                else -> "Route: \u2014"
+            },
             color = grey, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Row(Modifier.fillMaxWidth()) {
-            Speed("\u2193 Download", traffic.downloadBytesPerSecond, traffic.downloadBytes, tone, Modifier.weight(1f))
-            Speed("\u2191 Upload", traffic.uploadBytesPerSecond, traffic.uploadBytes, green, Modifier.weight(1f))
+            Speed("\u2193 Download", if (paused) 0 else traffic.downloadBytesPerSecond, traffic.downloadBytes, tone, Modifier.weight(1f))
+            Speed("\u2191 Upload", if (paused) 0 else traffic.uploadBytesPerSecond, traffic.uploadBytes, green, Modifier.weight(1f))
             if (xray) {
                 LightningView(
-                    downloadBps = traffic.downloadBytesPerSecond,
-                    uploadBps = traffic.uploadBytesPerSecond,
+                    // Paused: the animation's full-power flashing look, as a pause signal (not a measurement).
+                    downloadBps = if (paused) MAX_BPS else traffic.downloadBytesPerSecond,
+                    uploadBps = if (paused) MAX_BPS else traffic.uploadBytesPerSecond,
                     // Until the first measurement show the weakest ping; a failed one is a real -1.
-                    pingMs = ping ?: if (pingTried) -1L else 450L,
+                    pingMs = if (paused) 10L else ping ?: if (pingTried) -1L else 450L,
                     moving = motionEnabled,
                     modifier = Modifier.size(96.dp),
                 )
             }
         }
-        Graph(down, up, tone, traffic.downloadBytesPerSecond + traffic.uploadBytesPerSecond, motionEnabled, false, ping)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Tile("Ping", ping?.let { "$it ms" } ?: "\u2014", Modifier.weight(1f))
-            val country = exit?.countryCode?.ifBlank { null }
-                ?: when {
-                    pow -> powStatus.exitRegion
-                    engine.isDirect -> status.exitCountryCode
-                    else -> ""
-                }.ifBlank { null }
-            Tile(
-                "Exit" + country?.let { " \u00B7 ${flag(it)}$it" }.orEmpty(),
-                exit?.ipAddress ?: "\u2014",
-                Modifier.weight(1f),
-            )
-        }
-        if (tor || xray) {
+        if (!paused) Graph(down, up, tone, traffic.downloadBytesPerSecond + traffic.uploadBytesPerSecond, motionEnabled, false, ping)
+        if (paused) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (tor) {
-                    Tile("Bridge", bridge.ifBlank { "\u2014" }, Modifier.weight(1f))
-                    Tile(
-                        "Exit choice",
-                        torSettings.exitCountryCode.ifBlank { "Auto" }.uppercase(),
-                        Modifier.weight(1f),
-                    )
-                } else {
-                    Tile(
-                        "Protocol",
-                        listOf(running.protocol.name, running.network, running.security)
-                            .filter { it.isNotBlank() }.joinToString(" \u00B7 ").uppercase(),
-                        Modifier.weight(1f),
-                    )
-                    Tile("SNI", running.sni.ifBlank { "\u2014" }, Modifier.weight(1f))
-                }
-            }
-        } else if (pow) {
-            // PoW has two layers: the outer WARP tunnel and Psiphon inside it.
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Tile(
-                    "Outer layer",
-                    listOf(powPath.outerProtocol, powPath.outerTransport)
-                        .filter { it.isNotBlank() }.joinToString(" \u00B7 ").uppercase().ifBlank { "\u2014" },
-                    Modifier.weight(1f),
-                )
-                Tile(
-                    "Psiphon",
-                    if (warpOnly) "Off (WARP only)" else powPath.psiphonProtocol.ifBlank { "\u2014" },
-                    Modifier.weight(1f),
-                )
+                Tile("Ping", "\u2014", Modifier.weight(1f))
+                Tile("Exit", "Off tunnel", Modifier.weight(1f))
+                Tile("Logs \u203A", "Open", Modifier.weight(1f).clickable(onClick = onLogClick))
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Tile("Ping", ping?.let { "$it ms" } ?: "\u2014", Modifier.weight(1f))
+                val country = exit?.countryCode?.ifBlank { null }
+                    ?: when {
+                        pow -> powStatus.exitRegion
+                        engine.isDirect -> status.exitCountryCode
+                        else -> ""
+                    }.ifBlank { null }
                 Tile(
-                    "DNS" + status.selectedDnsLabel?.let { " \u00B7 $it" }.orEmpty(),
-                    status.selectedDnsLatencyMs?.let { "$it ms" } ?: "\u2014",
+                    "Exit" + country?.let { " \u00B7 ${flag(it)}$it" }.orEmpty(),
+                    exit?.ipAddress ?: "\u2014",
                     Modifier.weight(1f),
                 )
-                val result = check
-                Tile(
-                    "Internet check",
-                    when {
-                        result == null -> "\u2014"
-                        !result.passed -> "Failed"
-                        result.httpsMs != null -> "Passed \u00B7 ${result.httpsMs} ms"
-                        else -> "Passed"
-                    },
-                    Modifier.weight(1f),
-                )
+            }
+            if (tor || xray) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (tor) {
+                        Tile("Bridge", bridge.ifBlank { "\u2014" }, Modifier.weight(1f))
+                        Tile(
+                            "Exit choice",
+                            torSettings.exitCountryCode.ifBlank { "Auto" }.uppercase(),
+                            Modifier.weight(1f),
+                        )
+                    } else {
+                        Tile(
+                            "Protocol",
+                            listOf(running.protocol.name, running.network, running.security)
+                                .filter { it.isNotBlank() }.joinToString(" \u00B7 ").uppercase(),
+                            Modifier.weight(1f),
+                        )
+                        Tile("SNI", running.sni.ifBlank { "\u2014" }, Modifier.weight(1f))
+                    }
+                }
+            } else if (pow) {
+                // PoW has two layers: the outer WARP tunnel and Psiphon inside it.
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Tile(
+                        "Outer layer",
+                        listOf(powPath.outerProtocol, powPath.outerTransport)
+                            .filter { it.isNotBlank() }.joinToString(" \u00B7 ").uppercase().ifBlank { "\u2014" },
+                        Modifier.weight(1f),
+                    )
+                    Tile(
+                        "Psiphon",
+                        if (warpOnly) "Off (WARP only)" else powPath.psiphonProtocol.ifBlank { "\u2014" },
+                        Modifier.weight(1f),
+                    )
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Tile(
+                        "DNS" + status.selectedDnsLabel?.let { " \u00B7 $it" }.orEmpty(),
+                        status.selectedDnsLatencyMs?.let { "$it ms" } ?: "\u2014",
+                        Modifier.weight(1f),
+                    )
+                    val result = check
+                    Tile(
+                        "Internet check",
+                        when {
+                            result == null -> "\u2014"
+                            !result.passed -> "Failed"
+                            result.httpsMs != null -> "Passed \u00B7 ${result.httpsMs} ms"
+                            else -> "Passed"
+                        },
+                        Modifier.weight(1f),
+                    )
+                }
             }
         }
     }

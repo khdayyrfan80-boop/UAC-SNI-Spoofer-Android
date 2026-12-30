@@ -1139,21 +1139,15 @@ private fun HomeScreenContent(
                                 }
                             }
                             Spacer(Modifier.height(if (short) HomeFit.ShortStatsGap else if (compact) 6.dp else 9.dp))
-                            if (paused) {
-                                HomePausedCard(
-                                    compact = compact,
-                                    onLogClick = { pausedLogsVisible = true },
-                                    modifier = Modifier.fillMaxWidth(neonHome?.insightWidth ?: 0.86f),
-                                )
-                            } else {
-                                EngineHomeCard(
-                                    engine = engineMode,
-                                    state = state,
-                                    profile = profile,
-                                    motionEnabled = motionEnabled,
-                                    modifier = Modifier.fillMaxWidth(0.92f),
-                                )
-                            }
+                            EngineHomeCard(
+                                engine = engineMode,
+                                state = state,
+                                profile = profile,
+                                motionEnabled = motionEnabled,
+                                paused = paused,
+                                onLogClick = { pausedLogsVisible = true },
+                                modifier = Modifier.fillMaxWidth(0.92f),
+                            )
                             Spacer(Modifier.height(if (tight) 2.dp else if (compact) 3.dp else 6.dp))
                         }
                     }
