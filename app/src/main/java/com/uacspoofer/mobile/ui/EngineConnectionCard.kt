@@ -51,6 +51,7 @@ import com.uacspoofer.mobile.engine.direct.DirectStatusStore
 import com.uacspoofer.mobile.engine.tor.TorEngineStore
 import com.uacspoofer.mobile.engine.tor.TorFlowStageId
 import com.uacspoofer.mobile.engine.tor.TorLiveFlow
+import com.uacspoofer.mobile.engine.tor.TorTransport
 import com.uacspoofer.mobile.profiles.ProfileStore
 import com.uacspoofer.mobile.profiles.ProxyProfile
 import com.uacspoofer.mobile.vpn.ExitIpInfoRepository
@@ -154,13 +155,40 @@ internal fun EngineHomeCard(
         .border(1.5.dp, tone.copy(alpha = if (connected) 0.8f else 0.35f), shape)
         .padding(12.dp)
 
+    // Known once a bridge has carried the circuit; until then the first node is a plain circle.
+    val torTransport = torFlow.stages[TorFlowStageId.CIRCUITS]?.facts
+        ?.firstOrNull { it.first == "transport" }?.second?.let { TorTransport.fromId(it) }
+
     if (!connected) {
-        Column(frame, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, color = tone, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text(
-                if (routeName != null) "Last route: $routeName  $address" else "Not connected",
-                color = grey, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+        val building = tor && state == ConnectionState.CONNECTING
+        Row(frame, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, color = tone, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        building -> "Connecting\u2026 ${torFlow.percent}%"
+                        routeName != null -> "Last route: $routeName  $address"
+                        else -> "Not connected"
+                    },
+                    color = grey, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (building) {
+                TorHopsView(
+                    transport = null,
+                    // Follows Tor's own bootstrap percentage.
+                    built = when {
+                        torFlow.percent >= 75 -> 2
+                        torFlow.percent >= 15 -> 1
+                        else -> 0
+                    },
+                    bytesPerSecond = 0,
+                    color = tone,
+                    moving = motionEnabled,
+                    healthy = true,
+                    modifier = Modifier.size(96.dp),
+                )
+            }
         }
         return
     }
@@ -251,6 +279,16 @@ internal fun EngineHomeCard(
                     // Until the first measurement show the weakest ping; a failed one is a real -1.
                     pingMs = if (paused) 10L else ping ?: if (pingTried) -1L else 450L,
                     moving = motionEnabled,
+                    modifier = Modifier.size(96.dp),
+                )
+            } else if (tor) {
+                TorHopsView(
+                    transport = torTransport,
+                    built = 3,
+                    bytesPerSecond = traffic.downloadBytesPerSecond + traffic.uploadBytesPerSecond,
+                    color = tone,
+                    moving = motionEnabled && !paused,
+                    healthy = paused || ping != null || !pingTried,
                     modifier = Modifier.size(96.dp),
                 )
             }
