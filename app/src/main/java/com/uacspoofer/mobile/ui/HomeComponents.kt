@@ -263,10 +263,21 @@ internal fun HomeHeader(
             enabled = pendingEngine == null,
             onSelect = { target ->
                 if (pendingEngine != null || target == engineStore.snapshot()) return@EngineSwitchRail
-                if (canChangeEngineMode(ConnectionStateStore.state.value)) {
-                    engineStore.setMode(target)
+                val switchEngine: () -> Unit = {
+                    if (target != engineStore.snapshot()) {
+                        if (canChangeEngineMode(ConnectionStateStore.state.value)) {
+                            engineStore.setMode(target)
+                        } else {
+                            pendingEngine = target
+                        }
+                    }
+                }
+                val license = com.uacspoofer.mobile.license.LicenseManager
+                if (!license.isAllowed(context, target)) {
+                    license.pending = { if (license.isAllowed(context, target)) switchEngine() }
+                    license.prompt.value = true
                 } else {
-                    pendingEngine = target
+                    switchEngine()
                 }
             },
             modifier = Modifier
@@ -300,6 +311,7 @@ internal fun AppTitle(compact: Boolean, accent: Color) {
             .padding(horizontal = if (neonTitle != null) neonDp(compact, 64f, 56f, neonTitle.titlePad) else if (compact) 56.dp else 64.dp)
             .then(if (neonTitle != null && neonTitle.titleAlpha != 1f) Modifier.graphicsLayer { alpha = neonTitle.titleAlpha } else Modifier),
     ) {
+        LicenseCapsule(engineMode)
         Text(
             text = when {
                 engineMode.isTor -> "UAC TOR BRIDGE"

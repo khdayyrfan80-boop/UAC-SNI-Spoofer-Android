@@ -150,6 +150,7 @@ class UacVpnService : VpnService() {
     @Volatile private var activeSignature: String? = null
     @Volatile private var activeConnectionMode = CONNECTION_MODE_TUNNEL
     @Volatile private var sessionTunBackend = TunBackend.HEV
+    private var licenseJob: kotlinx.coroutines.Job? = null
     @Volatile private var activeEngine = EngineMode.XRAY_CF
     @Volatile private var aiRoutePlan: com.uacspoofer.mobile.ai.AiRoutePlan? = null
     @Volatile private var aiRouteJob: Job? = null
@@ -620,6 +621,29 @@ class UacVpnService : VpnService() {
             return
         }
 
+        val license = com.uacspoofer.mobile.license.LicenseManager
+        if (!license.isAllowed(this, activeEngine)) {
+            license.prompt.value = true
+            AppLogRepository.info(LogSource.SERVICE, "Engine locked: license required")
+            ConnectionStateStore.markError()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+        licenseJob?.cancel()
+        licenseJob = serviceScope.launch {
+            delay(20_000)
+            while (true) {
+                license.refresh(this@UacVpnService)
+                if (!license.isAllowed(this@UacVpnService, activeEngine)) {
+                    license.prompt.value = true
+                    requestDisconnect()
+                    break
+                }
+                delay(6 * 3_600_000L)
+            }
+        }
+
         val token = generation.incrementAndGet()
         connectKind = if (persistent) PendingConnect.UNATTENDED else PendingConnect.BY_HAND
         val job = serviceScope.launch(start = CoroutineStart.LAZY) {
@@ -759,7 +783,10 @@ class UacVpnService : VpnService() {
                     } else {
                         ladder.next(cause)
                     }
-                }.getOrNull() ?: throw first
+                }.getOrNull()
+                    // The engine ladder must not switch to an engine the license does not include.
+                    ?.takeIf { com.uacspoofer.mobile.license.LicenseManager.isAllowed(this, it) }
+                    ?: throw first
                 lifecycleMutex.withLock {
                     if (generation.get() != token || destroyed) throw CancellationException("stale connect generation")
                     cleanupRoute(holdVpn = true)

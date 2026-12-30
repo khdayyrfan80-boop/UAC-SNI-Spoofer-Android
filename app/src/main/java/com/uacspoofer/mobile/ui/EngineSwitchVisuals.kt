@@ -242,6 +242,11 @@ private fun EngineSwitchItem(
         )
     } else null
     val description = mode.switchContentDescription()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val licenseVersion = com.uacspoofer.mobile.license.LicenseManager.version.value
+    val locked = remember(licenseVersion, mode) {
+        !com.uacspoofer.mobile.license.LicenseManager.isAllowed(context, mode)
+    }
     Column(
         modifier = Modifier
             .size(width, h)
@@ -275,6 +280,7 @@ private fun EngineSwitchItem(
                     .then(if (spinDeg != null) Modifier.graphicsLayer { rotationZ = spinDeg.value } else Modifier),
             )
         }
+        if (locked) Text("\uD83D\uDD12", fontSize = 8.sp)
         AnimatedVisibility(
             visible = selected,
             enter = fadeIn(tween(220, delayMillis = 60)) + expandVertically(),
