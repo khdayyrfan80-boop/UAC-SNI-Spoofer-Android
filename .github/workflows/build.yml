@@ -1,0 +1,48 @@
+name: build
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Signing key
+        env:
+          KS: ${{ secrets.DEBUG_KEYSTORE }}
+        run: |
+          if (-not $env:KS) { throw "Secret DEBUG_KEYSTORE is missing" }
+          New-Item -ItemType Directory -Force "$HOME\.android" | Out-Null
+          [IO.File]::WriteAllBytes("$HOME\.android\debug.keystore", [Convert]::FromBase64String($env:KS.Trim()))
+      - name: Maven mirror
+        run: |
+          New-Item -ItemType Directory -Force "$HOME\.gradle\init.d" | Out-Null
+          @'
+          beforeSettings { s ->
+              def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+              s.pluginManagement.repositories {
+                  maven { url = mirror }
+                  google()
+                  gradlePluginPortal()
+              }
+              s.dependencyResolutionManagement.repositories {
+                  maven { url = mirror }
+                  google()
+              }
+          }
+          '@ | Set-Content "$HOME\.gradle\init.d\mirror.gradle"
+      - name: NDK and Rust
+        run: |
+          & "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" "ndk;26.3.11579264"
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+          echo "ANDROID_NDK_HOME=$env:ANDROID_HOME\ndk\26.3.11579264" >> $env:GITHUB_ENV
+      - name: Build
+        run: .\gradlew.bat :app:assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: app/build/outputs/apk/debug/*arm64-v8a*.apk
