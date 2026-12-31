@@ -159,22 +159,46 @@ internal class LanShareServer(
         }
         input.reset()
         val parts = line.toString().trim().split(' ')
-        if (parts.size < 2 || parts[0] != "GET" || !parts[1].substringBefore('?').endsWith("/proxy.pac")) return false
+        if (parts.size < 2 || parts[0] != "GET") return false
+        val path = parts[1].substringBefore('?')
+        if (!path.endsWith("/proxy.pac") && !path.endsWith("/setup")) return false
         // The address the client reached us on: right for hotspot and Wi-Fi alike.
         val host = client.localAddress.hostAddress ?: return false
         // No DIRECT fallback: if sharing stops, clients must not silently bypass the VPN.
         val script = "function FindProxyForURL(url, host) {\n" +
             "  if (isPlainHostName(host)) return \"DIRECT\";\n" +
             "  return \"PROXY $host:${listener.localPort}\";\n}\n"
-        val body = script.toByteArray(Charsets.US_ASCII)
+        val setup = path.endsWith("/setup")
+        val body = if (setup) setupPage(host, listener.localPort) else script.toByteArray(Charsets.US_ASCII)
+        val type = if (setup) "text/html; charset=utf-8" else "application/x-ns-proxy-autoconfig"
         output.write(
-            ("HTTP/1.1 200 OK\r\nContent-Type: application/x-ns-proxy-autoconfig\r\n" +
+            ("HTTP/1.1 200 OK\r\nContent-Type: $type\r\n" +
                 "Cache-Control: no-store\r\nConnection: close\r\nContent-Length: ${body.size}\r\n\r\n")
                 .toByteArray(Charsets.US_ASCII),
         )
         output.write(body)
         output.flush()
         return true
+    }
+
+    /** Page opened by the QR code on the second phone: copy the PAC URL, or set up apps that ignore PAC. */
+    private fun setupPage(host: String, port: Int): ByteArray {
+        val pac = "http://$host:$port/proxy.pac"
+        val v2ray = "socks://Og==@$host:$port#UAC-Share"
+        return """<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>UAC Share</title>
+<style>body{font-family:sans-serif;background:#0b1220;color:#fff;padding:16px;line-height:1.8}
+button,a.b{display:block;box-sizing:border-box;width:100%;padding:16px;margin:8px 0;border:0;border-radius:14px;
+background:#2dd47f;color:#04130b;font-size:17px;font-weight:bold;text-align:center;text-decoration:none}
+code{display:block;direction:ltr;word-break:break-all;background:#17233a;padding:10px;border-radius:10px}</style>
+<h3>تلگرام</h3><a class="b" href="tg://socks?server=$host&port=$port">افزودن پروکسی به تلگرام</a>
+<h3>همه‌ی برنامه‌ها (با v2rayNG)</h3><button onclick="c('v')">کپی لینک v2rayNG</button><code id="v">$v2ray</code>
+<p>در v2rayNG: علامت + و بعد «وارد کردن از کلیپ‌بورد». در تنظیمات، Remote DNS را https://1.1.1.1/dns-query بگذارید.</p>
+<h3>فقط مرورگر (PAC)</h3><button onclick="c('p')">کپی آدرس PAC</button><code id="p">$pac</code>
+<p>وای‌فای ← تنظیمات شبکه ← Proxy ← Auto-config و آدرس را بچسبانید.</p>
+<script>function c(i){var t=document.createElement('textarea');t.value=document.getElementById(i).textContent;
+document.body.appendChild(t);t.select();var ok=document.execCommand('copy');t.remove();
+alert(ok?'کپی شد':'کپی نشد، دستی کپی کنید')}</script></html>""".toByteArray(Charsets.UTF_8)
     }
 
     private fun splice(client: Socket, upstream: Socket, input: InputStream, output: OutputStream,

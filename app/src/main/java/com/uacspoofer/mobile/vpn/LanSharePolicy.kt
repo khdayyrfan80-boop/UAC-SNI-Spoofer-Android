@@ -5,7 +5,7 @@ import com.uacspoofer.mobile.settings.LanShareMode
 
 object LanSharePolicy {
     const val PORT = 18_080
-    const val MAX_STREAMS = 128
+    const val MAX_STREAMS = 384
     const val PORT_UNAVAILABLE = "port unavailable"
 
     fun isValidPort(port: Int): Boolean = port in 1..65535

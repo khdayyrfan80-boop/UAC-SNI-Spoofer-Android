@@ -133,6 +133,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1402,6 +1403,19 @@ private fun LanShareEndpointPanel(
         }
         if (ready) {
             val pacUrl = "http://$ip:$port/proxy.pac"
+            var showQr by remember { mutableStateOf(false) }
+            if (showQr) LanShareQrDialog("http://$ip:$port/setup") { showQr = false }
+            Text(
+                homeText("Show QR for the other phone", "نمایش QR برای گوشی دوم"),
+                color = UacColors.ConnectedGreen,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .clickable { showQr = true }
+                    .padding(horizontal = 10.dp, vertical = 12.dp),
+            )
             LanShareValueRow("PAC", pacUrl, ready = true)
             Text(
                 homeText("Copy PAC URL", "کپی آدرس PAC"),
@@ -1417,6 +1431,31 @@ private fun LanShareEndpointPanel(
                         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("UAC PAC", pacUrl))
                     }
                     .padding(horizontal = 10.dp, vertical = 12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LanShareQrDialog(url: String, onDismiss: () -> Unit) {
+    val qr = remember(url) {
+        com.uacspoofer.mobile.profiles.PhoneImportQr.bitmap(url)?.asImageBitmap()
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.White)
+                .clickable(onClick = onDismiss)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (qr != null) androidx.compose.foundation.Image(qr, null, Modifier.size(260.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(
+                homeText("Scan with the phone on this hotspot", "با گوشیِ وصل به هات‌اسپات اسکن کن"),
+                color = Color.Black,
+                fontSize = 13.sp,
             )
         }
     }
