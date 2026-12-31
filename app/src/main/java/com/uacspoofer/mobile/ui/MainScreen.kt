@@ -572,8 +572,10 @@ fun MainScreen(
                     )
             }
             }
-            // PoW reports its progress inside the home card, so it has no floating panels.
-            if (selectedDestination == DrawerDestination.HOME && !engineMode.isPow) {
+            // PoW, and Xray while connecting, report progress inside the home card.
+            if (selectedDestination == DrawerDestination.HOME && !engineMode.isPow &&
+                !(engineMode.isXray && state == ConnectionState.CONNECTING)
+            ) {
                 ConnectProgressOverlay(
                     state = state,
                     engine = when {

@@ -172,6 +172,11 @@ internal fun EngineHomeCard(
     val torTransport = torFlow.stages[TorFlowStageId.CIRCUITS]?.facts
         ?.firstOrNull { it.first == "transport" }?.second?.let { TorTransport.fromId(it) }
 
+    if (xray && state == ConnectionState.CONNECTING && !paused) {
+        XrayConnectingCard(profile, motionEnabled, onLogClick, modifier)
+        return
+    }
+
     if (pow && state == ConnectionState.CONNECTING && !paused) {
         PowConnectingPanel(
             exit = powSettings.exitMode,
