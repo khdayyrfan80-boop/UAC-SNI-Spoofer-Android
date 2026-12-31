@@ -1416,6 +1416,7 @@ private fun LanShareEndpointPanel(
                     .clickable { showQr = true }
                     .padding(horizontal = 10.dp, vertical = 12.dp),
             )
+            LanShareClientList()
             LanShareValueRow("PAC", pacUrl, ready = true)
             Text(
                 homeText("Copy PAC URL", "کپی آدرس PAC"),
@@ -1434,6 +1435,50 @@ private fun LanShareEndpointPanel(
             )
         }
     }
+}
+
+/** Devices using the share, refreshed every second. */
+@Composable
+private fun LanShareClientList() {
+    var devices by remember { mutableStateOf(emptyList<Array<String>>()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            devices = com.uacspoofer.mobile.vpn.LanShareClients.snapshot().map { device ->
+                val open = device.active.get()
+                arrayOf(
+                    device.ip,
+                    "${device.protocol} \u00B7 " + if (open > 0) "$open active" else "idle",
+                    "\u2193 ${shareSize(device.downloaded.get())}   \u2191 ${shareSize(device.uploaded.get())}",
+                )
+            }
+            kotlinx.coroutines.delay(1_000)
+        }
+    }
+    Text(
+        homeText("Connected devices: ", "دستگاه‌های وصل: ") + devices.size,
+        color = UacColors.TextPrimary,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+    )
+    devices.forEach { (ip, state, traffic) ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.White.copy(alpha = 0.06f))
+                .padding(10.dp),
+        ) {
+            val ltr = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr)
+            Text(ip, color = UacColors.TextPrimary, fontSize = 14.sp, style = ltr)
+            Text(state, color = UacColors.ConnectedGreen, fontSize = 11.sp, style = ltr)
+            Text(traffic, color = UacColors.TextSecondary, fontSize = 11.sp, style = ltr)
+        }
+    }
+}
+
+private fun shareSize(bytes: Long): String = when {
+    bytes >= 1L shl 20 -> "%.1f MB".format(bytes / (1L shl 20).toDouble())
+    else -> "%.0f KB".format(bytes / 1024.0)
 }
 
 @Composable

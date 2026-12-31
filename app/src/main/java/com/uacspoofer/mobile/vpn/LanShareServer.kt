@@ -44,6 +44,7 @@ internal class LanShareServer(
             sockets.toList().also { sockets.clear() }
         }
         runCatching { listener.close() }
+        LanShareClients.clear()
         snapshot.forEach { runCatching { it.close() } }
         if (Thread.currentThread() !== acceptThread) runCatching { acceptThread.join(400) }
     }
@@ -84,6 +85,7 @@ internal class LanShareServer(
         var responseStarted = false
         var socksAccepted = false
         var isHttp = false
+        var device: LanShareClients.Client? = null
         try {
             client.tcpNoDelay = true
             client.keepAlive = true
@@ -95,6 +97,8 @@ internal class LanShareServer(
             isHttp = input.read() != 5
             input.reset()
             if (isHttp && servePac(client, input, output)) return
+            val address = client.inetAddress?.hostAddress
+            if (address != null && !address.startsWith("127.")) device = LanShareClients.open(address, isHttp)
             val http = if (isHttp) LanHttpProtocol.read(input) else null
             val request = if (http != null) {
                 LanShareSocks.request(http.host, http.port)
@@ -131,7 +135,7 @@ internal class LanShareServer(
             client.soTimeout = 0
             remote.soTimeout = 0
             val body = if (http != null && !http.tunnel) http.body(input) else input
-            splice(client, remote, body, output, upIn, upOut)
+            splice(client, remote, body, output, upIn, upOut, device)
         } catch (error: Exception) {
             if (!responseStarted) runCatching {
                 if (isHttp) {
@@ -142,6 +146,7 @@ internal class LanShareServer(
             }
         } catch (_: OutOfMemoryError) {
         } finally {
+            device?.let(LanShareClients::close)
             release(client, upstream)
             runCatching { upstream?.close() }
             runCatching { client.close() }
@@ -202,23 +207,26 @@ alert(ok?'کپی شد':'کپی نشد، دستی کپی کنید')}</script></ht
     }
 
     private fun splice(client: Socket, upstream: Socket, input: InputStream, output: OutputStream,
-                       upIn: InputStream, upOut: OutputStream) {
+                       upIn: InputStream, upOut: OutputStream, device: LanShareClients.Client?) {
         val upload = Thread({
-            runCatching { copy(input, upOut) }
+            runCatching { copy(input, upOut, device?.uploaded) }
             runCatching { upstream.shutdownOutput() }
         }, "uac-lan-share-up").apply { isDaemon = true }
         upload.start()
-        runCatching { copy(upIn, output) }
+        runCatching { copy(upIn, output, device?.downloaded) }
         runCatching { client.shutdownOutput() }
         runCatching { upload.join(1_000) }
     }
 
-    private fun copy(input: InputStream, output: OutputStream) {
+    private fun copy(input: InputStream, output: OutputStream, counter: java.util.concurrent.atomic.AtomicLong?) {
         val buffer = ByteArray(32 * 1024)
         while (true) {
             val count = input.read(buffer)
             if (count < 0) return
-            if (count > 0) output.write(buffer, 0, count)
+            if (count > 0) {
+                output.write(buffer, 0, count)
+                counter?.addAndGet(count.toLong())
+            }
         }
     }
 
