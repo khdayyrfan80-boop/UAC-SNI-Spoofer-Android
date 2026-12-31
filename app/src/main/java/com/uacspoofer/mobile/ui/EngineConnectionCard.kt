@@ -42,6 +42,7 @@ import com.uacspoofer.mobile.core.ConnectionState
 import com.uacspoofer.mobile.core.ConnectionStateStore
 import com.uacspoofer.mobile.engine.EngineMode
 import com.uacspoofer.mobile.engine.direct.DirectVerifyStore
+import com.uacspoofer.mobile.engine.pow.PowEngineSettings
 import com.uacspoofer.mobile.engine.pow.PowEngineStore
 import com.uacspoofer.mobile.engine.pow.PowLiveExit
 import com.uacspoofer.mobile.engine.pow.PowStatusStore
@@ -51,6 +52,7 @@ import com.uacspoofer.mobile.engine.direct.DirectStatusStore
 import com.uacspoofer.mobile.engine.tor.TorEngineStore
 import com.uacspoofer.mobile.engine.tor.TorFlowStageId
 import com.uacspoofer.mobile.engine.tor.TorLiveFlow
+import com.uacspoofer.mobile.engine.tor.TorTransport
 import com.uacspoofer.mobile.profiles.ProfileStore
 import com.uacspoofer.mobile.profiles.ProxyProfile
 import com.uacspoofer.mobile.vpn.ExitIpInfoRepository
@@ -79,6 +81,18 @@ private fun amount(bytes: Long): String = when {
     bytes >= 1L shl 20 -> "%.1f MB".format(bytes / (1L shl 20).toDouble())
     bytes >= 1L shl 10 -> "%.0f KB".format(bytes / 1024.0)
     else -> "$bytes B"
+}
+
+/** The ring's name for the WARP method that is carrying the tunnel. */
+internal fun powRingMethod(protocol: String, transport: String, laneId: String?): String = when {
+    protocol == "gool" -> "wow"
+    protocol == "wireguard" || transport.startsWith("wireguard") -> "wg"
+    transport == "xhope" -> "xhope"
+    transport == "h2" -> if (laneId == "h2_v6") "h2v6" else "h2v4"
+    transport.startsWith("h3") -> "masque"
+    // No WARP protocol in a connected session means Psiphon alone.
+    protocol.isEmpty() -> "psiphon"
+    else -> "auto"
 }
 
 /** Home card for every engine: replaces the traffic boxes, the slogan card and the dotted wave. */
@@ -154,18 +168,55 @@ internal fun EngineHomeCard(
         .border(1.5.dp, tone.copy(alpha = if (connected) 0.8f else 0.35f), shape)
         .padding(12.dp)
 
-    if (xray && state == ConnectionState.CONNECTING && !paused) {
-        XrayConnectingCard(profile, motionEnabled, onLogClick, modifier)
+    // Known once a bridge has carried the circuit; until then the first node is a plain circle.
+    val torTransport = torFlow.stages[TorFlowStageId.CIRCUITS]?.facts
+        ?.firstOrNull { it.first == "transport" }?.second?.let { TorTransport.fromId(it) }
+
+    if (pow && state == ConnectionState.CONNECTING && !paused) {
+        PowConnectingPanel(
+            exit = powSettings.exitMode,
+            motionEnabled = motionEnabled,
+            modifier = modifier
+                .background(Color(0xE60E1420), shape)
+                .border(1.5.dp, tone.copy(alpha = 0.8f), shape)
+                .padding(12.dp),
+        )
         return
     }
 
     if (!connected) {
-        Column(frame, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, color = tone, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text(
-                if (routeName != null) "Last route: $routeName  $address" else "Not connected",
-                color = grey, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+        val building = tor && state == ConnectionState.CONNECTING
+        val percent = torFlow.percent
+        Row(frame, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, color = tone, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        building -> "Connecting\u2026 $percent%"
+                        // The top bar is gone for PoW, so a failure is reported here.
+                        pow && state == ConnectionState.ERROR && powStatus.detail.isNotBlank() -> powStatus.detail
+                        routeName != null -> "Last route: $routeName  $address"
+                        else -> "Not connected"
+                    },
+                    color = grey, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (building) {
+                TorHopsView(
+                    transport = null,
+                    // Follows Tor's own bootstrap percentage.
+                    built = when {
+                        torFlow.percent >= 75 -> 2
+                        torFlow.percent >= 15 -> 1
+                        else -> 0
+                    },
+                    bytesPerSecond = 0,
+                    color = tone,
+                    moving = motionEnabled,
+                    healthy = true,
+                    modifier = Modifier.size(96.dp),
+                )
+            }
         }
         return
     }
@@ -255,6 +306,34 @@ internal fun EngineHomeCard(
                     uploadBps = if (paused) MAX_BPS else traffic.uploadBytesPerSecond,
                     // Until the first measurement show the weakest ping; a failed one is a real -1.
                     pingMs = if (paused) 10L else ping ?: if (pingTried) -1L else 450L,
+                    moving = motionEnabled,
+                    modifier = Modifier.size(96.dp),
+                )
+            } else if (tor) {
+                TorHopsView(
+                    transport = torTransport,
+                    built = 3,
+                    bytesPerSecond = traffic.downloadBytesPerSecond + traffic.uploadBytesPerSecond,
+                    color = tone,
+                    moving = motionEnabled && !paused,
+                    healthy = paused || ping != null || !pingTried,
+                    modifier = Modifier.size(96.dp),
+                )
+            } else if (pow) {
+                PowRingView(
+                    method = powRingMethod(powPath.outerProtocol, powPath.outerTransport, laneId),
+                    exit = when {
+                        warpOnly -> PowEngineSettings.EXIT_WARP
+                        powPath.mode == PowEngineSettings.EXIT_PSIPHON || powPath.mode == "direct" ->
+                            PowEngineSettings.EXIT_PSIPHON
+                        else -> PowEngineSettings.EXIT_CHAIN
+                    },
+                    state = if (paused) "paused" else "connected",
+                    progress = 100,
+                    downloadBps = traffic.downloadBytesPerSecond,
+                    uploadBps = traffic.uploadBytesPerSecond,
+                    // Until the first measurement show a weak ping; a failed one is null.
+                    pingMs = ping ?: if (pingTried) null else 450L,
                     moving = motionEnabled,
                     modifier = Modifier.size(96.dp),
                 )

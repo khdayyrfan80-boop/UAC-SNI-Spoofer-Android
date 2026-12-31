@@ -572,10 +572,8 @@ fun MainScreen(
                     )
             }
             }
-            // While Xray connects, the home card shows the progress itself.
-            if (selectedDestination == DrawerDestination.HOME &&
-                !(engineMode.isXray && state == ConnectionState.CONNECTING)
-            ) {
+            // PoW reports its progress inside the home card, so it has no floating panels.
+            if (selectedDestination == DrawerDestination.HOME && !engineMode.isPow) {
                 ConnectProgressOverlay(
                     state = state,
                     engine = when {
@@ -1178,16 +1176,6 @@ private fun HomeScreenContent(
                 onClick = { VpnController.togglePause(context) },
             )
         }
-        PowConnectSheet(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(
-                    start = 18.dp,
-                    end = 18.dp,
-                    bottom = safeDrawingPadding.calculateBottomPadding() + 10.dp,
-                )
-                .zIndex(4f),
-        )
         TorConnectSheet(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
