@@ -73,8 +73,12 @@ internal fun XrayConnectingCard(
         connectName.isNotBlank() -> connectName
         else -> running?.english ?: "Starting"
     }
-    val note = if (searching) {
-        running?.let { auto.details[it] }.orEmpty()
+    // Connect running while Test never started: the app is using a saved config and did not search.
+    val direct = searching && running == AutoStage.CONNECT && auto.state(AutoStage.TEST) == AutoStageState.PENDING
+    val note = if (direct) {
+        "Saved config \u00B7 no search this time"
+    } else if (searching) {
+        running?.let { auto.details[it] }.orEmpty().takeIf { it != name }.orEmpty()
     } else {
         "${profile.protocol.name} \u00B7 ${profile.network} \u00B7 ${profile.security}".uppercase()
     }
@@ -140,10 +144,12 @@ internal fun XrayConnectingCard(
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Fact("Tested", tested, Modifier.weight(1f))
-            Fact("Working", working, Modifier.weight(1f))
-            Fact("Best", best?.let { "$it ms" }, Modifier.weight(1f))
+        if (tested != null || working != null || best != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Fact("Tested", tested, Modifier.weight(1f))
+                Fact("Working", working, Modifier.weight(1f))
+                Fact("Best", best?.let { "$it ms" }, Modifier.weight(1f))
+            }
         }
         Text(
             "Logs \u203A", color = red, fontSize = 12.sp,
