@@ -101,8 +101,9 @@
 
     if (connecting) {
       // First half of the progress builds WARP, second half builds Psiphon.
-      arc(cx,cy,r*1.0, -Math.PI/2, full*clamp(pct*2,0,1), rgba(DL,0.95), Math.max(4, r*0.08));
-      if (target.exit !== "warp") arc(cx,cy,r*0.74, -Math.PI/2, full*clamp(pct*2-1,0,1), rgba(UL,0.95), Math.max(3, r*0.07));
+      const done = pct >= 1, GREEN = [74,222,128];
+      arc(cx,cy,r*1.0, -Math.PI/2, full*clamp(pct*2,0,1), rgba(done ? GREEN : DL,0.95), Math.max(4, r*0.08));
+      if (target.exit !== "warp") arc(cx,cy,r*0.74, -Math.PI/2, full*clamp(pct*2-1,0,1), rgba(done ? GREEN : UL,0.95), Math.max(3, r*0.07));
     } else {
       arc(cx,cy,r*1.0, dlAngle, Math.max(0.32, full*ratio*0.88), rgba(down, 0.92*warp), Math.max(4, r*0.08));
       arc(cx,cy,r*0.74, ulAngle, Math.max(0.32, full*(1-ratio)*0.88), rgba(up, 0.92*power), Math.max(3, r*0.07));
