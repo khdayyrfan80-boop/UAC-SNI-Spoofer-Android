@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PoW Phase Ring</title>
+<style>
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0c1114;color:#e6eef2;font:12px system-ui,sans-serif}
+  canvas{display:block;width:100%;height:100%}
+  html.app,html.app body{background:transparent}
+  html.app #panel{display:none}
+  #panel{position:fixed;left:8px;right:8px;bottom:8px;max-width:340px;background:#141a20;border:1px solid #ffffff1f;border-radius:14px;padding:10px;display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}
+  select,input{width:100%;accent-color:#7c4dff}
+  select{background:#0c1114;color:inherit;border:1px solid #ffffff33;border-radius:8px;padding:3px}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<div id="panel">
+  <label for="method">متد</label>
+  <select id="method">
+    <option value="wg">WireGuard C6</option><option value="wow">WoW</option>
+    <option value="masque">MASQUE H3</option><option value="h2v4">H2 IPv4</option>
+    <option value="h2v6">H2 IPv6</option><option value="xhope">Xhope</option>
+  </select>
+  <label for="exit">خروج</label>
+  <select id="exit"><option value="chain">WARP + Psiphon</option><option value="warp">فقط WARP</option><option value="psiphon">فقط Psiphon</option></select>
+  <label for="state">وضعیت</label>
+  <select id="state"><option value="connected">وصل</option><option value="connecting">در حال اتصال</option><option value="paused">توقف موقت</option></select>
+  <label for="dl">دانلود</label><input id="dl" type="range" min="0" max="10000" value="2400">
+  <label for="ul">آپلود</label><input id="ul" type="range" min="0" max="10000" value="600">
+  <label for="ping">پینگ</label><input id="ping" type="range" min="15" max="500" value="85">
+</div>
+<script>
+(function () {
+  "use strict";
+  const DL = [224,64,251], UL = [124,77,255], AMBER = [255,179,0], GREY = [130,140,150];
+  const METHODS = {
+    wg:     { glyph:"C6",  nodes:6, speed:1.00, dash:[] },
+    wow:    { glyph:"WoW", nodes:6, speed:1.00, dash:[],      double:true },
+    masque: { glyph:"H3",  nodes:8, speed:1.45, dash:[16,4] },
+    h2v4:   { glyph:"v4",  nodes:4, speed:0.92, dash:[6,6] },
+    h2v6:   { glyph:"v6",  nodes:6, speed:1.10, dash:[10,5] },
+    xhope:  { glyph:"X",   nodes:5, speed:1.05, dash:[8,6],   double:true },
+    psiphon:{ glyph:"Ψ",   nodes:6, speed:1.00, dash:[3,7] },
+    auto:   { glyph:"…",   nodes:6, speed:1.00, dash:[6,6] }
+  };
+  // pingMs: null means the ping check failed.
+  const target = { method:"wg", exit:"chain", state:"connected", progress:0, moving:true, downloadBps:2400*1024, uploadBps:600*1024, pingMs:85 };
+  const now = { dl:0, ul:0, ping:85 };
+  // Angles are accumulated, so a change of speed never makes the ring jump.
+  let dlAngle = 0, ulAngle = 0, tick = 0, beat = 0, last = 0, frame = 0;
+
+  const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clamp = (v,a,b) => Math.min(b, Math.max(a,v));
+  const rgba = (c,a) => `rgba(${c[0]},${c[1]},${c[2]},${clamp(a,0,1)})`;
+  const mix = (a,b,t) => a.map((v,i) => Math.round(v + (b[i]-v)*t));
+  // 0 below 1 KB/s, 1 at about 4 MB/s (same scale as the other engine icons).
+  const level = bps => bps <= 1024 ? 0 : clamp(Math.log(bps/1024)/Math.log(4096), 0, 1);
+
+  function resize() {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, innerWidth*dpr);
+    canvas.height = Math.max(1, innerHeight*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    wake();
+  }
+
+  function arc(cx, cy, r, from, span, color, width) {
+    ctx.beginPath(); ctx.arc(cx, cy, r, from, from+span);
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+  }
+
+  function draw() {
+    const m = METHODS[target.method], app = document.documentElement.classList.contains("app");
+    const paused = target.state === "paused", connecting = target.state === "connecting";
+    const lost = !paused && !connecting && target.pingMs === null;
+    const cx = innerWidth/2, cy = app ? innerHeight/2 : innerHeight*0.3;
+    const r = Math.min(innerWidth, app ? innerHeight : innerHeight*0.55) * 0.38;
+    const down = paused ? AMBER : lost ? GREY : DL, up = paused ? AMBER : lost ? GREY : UL;
+    const power = paused ? 0.7 : lost ? 0.35 : clamp(1 - (now.ping-45)/450, 0.3, 1);
+    const total = now.dl + now.ul, ratio = total <= 1 ? 0.5 : now.dl/total;
+    const speed = Math.max(level(now.dl), level(now.ul));
+    const core = mix(up, down, ratio);
+    const full = Math.PI*2, pct = clamp(target.progress, 0, 100)/100;
+
+    ctx.clearRect(0,0,innerWidth,innerHeight);
+    ctx.lineCap = "round";
+    const glow = ctx.createRadialGradient(cx,cy,r*0.1, cx,cy,r*1.3);
+    glow.addColorStop(0, rgba(core, (0.15 + 0.25*speed)*power));
+    glow.addColorStop(1, rgba(core, 0));
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx,cy,r*1.3,0,full); ctx.fill();
+
+    // Outer layer = WARP. Dim when the exit is Psiphon only.
+    const warp = (target.exit === "psiphon" ? 0.2 : 1) * power;
+    ctx.setLineDash(lost ? [4,7] : m.dash);
+    arc(cx,cy,r*1.0, 0, full, rgba(up, 0.22*warp), Math.max(2, r*0.05));
+    ctx.setLineDash([]);
+    if (m.double) arc(cx,cy,r*1.2, -tick, Math.PI*1.65, rgba(down, 0.5*warp), Math.max(1.5, r*0.035));
+
+    if (connecting) {
+      // First half of the progress builds WARP, second half builds Psiphon.
+      arc(cx,cy,r*1.0, -Math.PI/2, full*clamp(pct*2,0,1), rgba(DL,0.95), Math.max(4, r*0.08));
+      if (target.exit !== "warp") arc(cx,cy,r*0.74, -Math.PI/2, full*clamp(pct*2-1,0,1), rgba(UL,0.95), Math.max(3, r*0.07));
+    } else {
+      arc(cx,cy,r*1.0, dlAngle, Math.max(0.32, full*ratio*0.88), rgba(down, 0.92*warp), Math.max(4, r*0.08));
+      arc(cx,cy,r*0.74, ulAngle, Math.max(0.32, full*(1-ratio)*0.88), rgba(up, 0.92*power), Math.max(3, r*0.07));
+    }
+
+    for (let i = 0; i < m.nodes; i++) {
+      const a = -Math.PI/2 + i*full/m.nodes + tick*0.35;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a)*r*0.9, cy + Math.sin(a)*r*0.9);
+      ctx.lineTo(cx + Math.cos(a)*r*1.1, cy + Math.sin(a)*r*1.1);
+      ctx.strokeStyle = rgba(i/m.nodes < ratio ? down : up, 0.75*warp); ctx.lineWidth = 2; ctx.stroke();
+    }
+
+    // Core = Psiphon. It pulses clearly; hollow when the exit is WARP only.
+    const psiphon = target.exit !== "warp";
+    const pulse = paused || still ? 0 : Math.pow(0.5 + 0.5*Math.sin(beat), 2);
+    const size = r*0.4*(0.9 + 0.25*pulse);
+    if (psiphon && !paused && !lost && !still) {
+      const wave = (beat/full) % 1;
+      arc(cx,cy, size + wave*r*0.22, 0, full, rgba(core, 0.6*(1-wave)*power), 2);
+    }
+    ctx.beginPath(); ctx.arc(cx,cy,size,0,full);
+    ctx.fillStyle = psiphon ? rgba(mix([12,17,20], core, 0.25 + 0.35*pulse), 0.96) : "rgba(12,17,20,0.9)";
+    ctx.fill();
+    ctx.strokeStyle = rgba(core, 0.95*power); ctx.lineWidth = psiphon ? 2.6 : 1.2; ctx.stroke();
+
+    ctx.fillStyle = rgba([255,255,255], 0.4 + 0.6*power);
+    ctx.font = `700 ${Math.round(r*(m.glyph.length > 2 ? 0.24 : 0.32))}px system-ui, sans-serif`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.direction = "ltr";
+    ctx.fillText(m.glyph, cx, cy+1);
+  }
+
+  function render(time) {
+    frame = 0;
+    const dt = last ? Math.min((time-last)/1000, 0.1) : 0; last = time;
+    const animate = !still && target.moving && target.state !== "paused";
+    // A still picture jumps straight to the new values.
+    const k = animate ? 1 - Math.exp(-dt*6) : 1;
+    now.dl += (target.downloadBps - now.dl)*k;
+    now.ul += (target.uploadBps - now.ul)*k;
+    if (target.pingMs !== null) now.ping += (target.pingMs - now.ping)*k;
+    if (animate) {
+      const m = METHODS[target.method], l = level(now.dl + now.ul);
+      dlAngle += dt*m.speed*(0.7 + 2.6*level(now.dl));
+      ulAngle -= dt*m.speed*(0.8 + 2.8*level(now.ul));
+      tick += dt*m.speed;
+      beat += dt*(3 + 6*l);
+    }
+    draw();
+    if (animate) wake(); else last = 0;  // nothing moves: stop drawing
+  }
+  function wake() { if (!frame && !document.hidden) frame = requestAnimationFrame(render); }
+
+  // Single entry point for the app.
+  window.setPow = function (next) {
+    if (!next) return;
+    for (const key of Object.keys(target)) {
+      const v = next[key];
+      if (v === undefined) continue;
+      if (key === "method") { if (METHODS[v]) target.method = v; }
+      else if (key === "exit" || key === "state") target[key] = String(v);
+      else if (key === "moving") target.moving = Boolean(v);
+      else if (key === "pingMs") target.pingMs = v === null ? null : Math.max(1, Number(v) || 1);
+      else target[key] = Math.max(0, Number(v) || 0);
+    }
+    wake();
+  };
+  window.setPowMethod = method => window.setPow({ method });
+  window.setPowMetrics = metrics => window.setPow(metrics);
+
+  const $ = id => document.getElementById(id);
+  $("panel").addEventListener("input", () => window.setPow({
+    method: $("method").value, exit: $("exit").value, state: $("state").value, progress: 70,
+    downloadBps: $("dl").value*1024, uploadBps: $("ul").value*1024, pingMs: $("ping").value
+  }));
+
+  if (location.hash === "#app") document.documentElement.classList.add("app");
+  addEventListener("resize", resize, { passive:true });
+  document.addEventListener("visibilitychange", () => { last = 0; wake(); });
+  resize();
+})();
+</script>
+</body>
+</html>
