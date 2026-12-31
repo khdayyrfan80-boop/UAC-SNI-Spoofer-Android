@@ -572,7 +572,10 @@ fun MainScreen(
                     )
             }
             }
-            if (selectedDestination == DrawerDestination.HOME) {
+            // While Xray connects, the home card shows the progress itself.
+            if (selectedDestination == DrawerDestination.HOME &&
+                !(engineMode.isXray && state == ConnectionState.CONNECTING)
+            ) {
                 ConnectProgressOverlay(
                     state = state,
                     engine = when {
