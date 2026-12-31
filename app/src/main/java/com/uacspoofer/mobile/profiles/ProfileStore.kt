@@ -89,6 +89,26 @@ class ProfileStore(context: Context) {
         return ProfileImportResult(snapshot(), imported, emptyList())
     }
 
+    /** Keeps configs that passed the Auto test. Never changes the selected profile. */
+    @Synchronized
+    fun saveFromAuto(found: List<ProxyProfile>) {
+        val current = snapshot().customProfiles.toMutableList()
+        val selected = prefs.getString(KEY_SELECTED, null)
+        val added = mutableListOf<ProxyProfile>()
+        found.distinctBy { it.id }.forEach { profile ->
+            val index = current.indexOfFirst { it.id == profile.id }
+            val uri = ProfileUriParser.canonicalUri(profile)
+            when {
+                // Same server again: refresh it (its ECH key may be newer), keep its place and country.
+                index >= 0 -> current[index] = profile.copy(country = current[index].country)
+                (current + added).none { ProfileUriParser.canonicalUri(it) == uri } -> added += profile
+            }
+        }
+        val (saved, own) = (added + current).partition { it.id.startsWith(SAVED_PREFIX) }
+        val kept = saved.filterIndexed { i, profile -> i < MAX_SAVED || profile.id == selected }
+        writeProfiles(own + kept)
+    }
+
     @Synchronized
     fun update(id: String, rawUri: String, name: String): ProfileLibrary {
         require(!ProxyProfile.isProtectedBuiltIn(id)) { "Built-in profile is read-only" }
@@ -300,6 +320,8 @@ class ProfileStore(context: Context) {
     }
 
     companion object {
+        const val SAVED_PREFIX = "auto-saved:"
+        private const val MAX_SAVED = 30
         private const val PREFS = "uac_proxy_profiles_v2"
         private const val KEY_PROFILES = "profiles"
         private const val KEY_SELECTED = "selected"

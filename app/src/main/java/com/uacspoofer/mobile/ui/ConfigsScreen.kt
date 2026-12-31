@@ -361,11 +361,14 @@ internal fun ConfigsScreen(
         }
     }
 
+    var showSaved by rememberSaveable { mutableStateOf(false) }
+    val tabProfiles = library.allProfiles.filter { it.id.startsWith(ProfileStore.SAVED_PREFIX) == showSaved }
+    val tabCustom = tabProfiles.filterNot { it.isBuiltIn }
     val latencyValues = delayStates.mapNotNull { (id, delay) ->
         (delay as? DelayUiState.Ready)?.millis?.let { id to it }
     }.toMap()
     val displayedProfiles = sortProfilesByLatency(
-        library.allProfiles,
+        tabProfiles,
         latencyValues,
         sortOrder,
         resolvedCountries,
@@ -388,14 +391,14 @@ internal fun ConfigsScreen(
                     header = {
                         Spacer(Modifier.height(8.dp))
                         PageHeaderDirection { PlatformFullHeader(arrow = !selectionMode) { ConfigsTopBar(
-                    count = library.customProfiles.size,
+                    count = tabCustom.size,
                     selectionMode = selectionMode,
                     selectedCount = markedIds.size,
                     testing = delayTesting,
                     sortOrder = sortOrder,
                     onSortOrderChange = { sortOrder = it },
                     onMenuClick = onMenuClick,
-                    onTestAll = { testDelay(library.allProfiles) },
+                    onTestAll = { testDelay(tabProfiles) },
                     onEnterSelection = { selectionMode = true; markedIds = emptySet() },
                     onPhoneImport = if (wideShell) {
                         { phoneImportVisible = true }
@@ -403,13 +406,33 @@ internal fun ConfigsScreen(
                         null
                     },
                     onCancelSelection = { selectionMode = false; markedIds = emptySet() },
-                    onSelectAll = { markedIds = library.customProfiles.mapTo(linkedSetOf(), ProxyProfile::id) },
+                    onSelectAll = { markedIds = tabCustom.mapTo(linkedSetOf(), ProxyProfile::id) },
                     onExportSelected = ::exportMarkedProfiles,
                     onDeleteSelected = { if (markedIds.isNotEmpty()) bulkDeletePending = true },
                 ) } }
                     },
                 ) {
                 Spacer(Modifier.height(12.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        false to homeText("My configs", "کانفیگ‌های من"),
+                        true to homeText("Auto saved", "ذخیره‌شده‌های Auto"),
+                    ).forEach { (saved, title) ->
+                        androidx.compose.material3.FilterChip(
+                            selected = showSaved == saved,
+                            onClick = {
+                                if (showSaved != saved) {
+                                    showSaved = saved
+                                    selectionMode = false
+                                    markedIds = emptySet()
+                                    library = store.snapshot()
+                                }
+                            },
+                            label = { Text(title, fontFamily = homeLocalizedFont()) },
+                        )
+                    }
+                }
 
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
@@ -458,8 +481,21 @@ internal fun ConfigsScreen(
                         }
                     }
 
-                    if (library.customProfiles.isEmpty()) {
-                        item { EmptyProfileHint() }
+                    if (tabCustom.isEmpty()) {
+                        item {
+                            if (showSaved) {
+                                Text(
+                                    homeText(
+                                        "Configs that pass the Auto test are saved here.",
+                                        "کانفیگ‌هایی که توی تست Auto پینگ بدن، اینجا ذخیره می‌شن.",
+                                    ),
+                                    color = Color.White,
+                                    fontFamily = homeLocalizedFont(),
+                                )
+                            } else {
+                                EmptyProfileHint()
+                            }
+                        }
                     }
                 }
                 }

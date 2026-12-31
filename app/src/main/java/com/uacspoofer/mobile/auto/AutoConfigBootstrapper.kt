@@ -13,6 +13,7 @@ import com.uacspoofer.mobile.mci.XrayStartTimeoutException
 import com.uacspoofer.mobile.profiles.DirectCompatProfile
 import com.uacspoofer.mobile.profiles.DirectCompatProfileParser
 import com.uacspoofer.mobile.profiles.LocalForwardProfile
+import com.uacspoofer.mobile.profiles.ProfileStore
 import com.uacspoofer.mobile.profiles.ProfileUriParser
 import com.uacspoofer.mobile.profiles.ProxyProfile
 import com.uacspoofer.mobile.settings.AdvancedSettingsData
@@ -54,6 +55,20 @@ class AutoConfigBootstrapper(context: Context) {
 
     fun recordSuccess(snapshot: UnderlyingNetworkSnapshot, uri: String) =
         store.update(networkKeys(snapshot)) { AutoRanking.markSuccess(it, uri, System.currentTimeMillis()) }
+
+    /** Copies working configs to the "Auto saved" list on the Configs page. */
+    fun saveWorking(found: List<Pair<String, ProxyProfile>>) {
+        runCatching {
+            ProfileStore(appContext).saveFromAuto(
+                found.map { (uri, profile) ->
+                    profile.copy(
+                        id = ProfileStore.SAVED_PREFIX + AutoCandidateQueue.key(uri),
+                        name = PatternihaList.displayName(uri),
+                    )
+                },
+            )
+        }.onFailure { log("AUTO could not save working configs: ${it.message}") }
+    }
 
     suspend fun profileFor(
         uri: String,
@@ -257,6 +272,8 @@ class AutoConfigBootstrapper(context: Context) {
             XrayLiveFlow.fail(XrayFlowStageId.BATCH, "هیچ کانفیگ سالمی پیدا نشد")
             return emptyList()
         }
+        val profiles = prepared.associate { it.candidate.uri to it.profile }
+        saveWorking(ok.sortedBy { it.second }.mapNotNull { (c, _) -> profiles[c.uri]?.let { c.uri to it } })
         val now = System.currentTimeMillis()
         val fresh = ok.sortedBy { it.second }.map { (c, delay) -> AutoRankedEntry(c.uri, delay, now) }
         val merged = AutoRanking.merge(store.ranking(key), fresh, now)

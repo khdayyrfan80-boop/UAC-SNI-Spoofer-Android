@@ -1419,6 +1419,13 @@ class UacVpnService : VpnService() {
                     autoBootstrapper.recordSuccess(snapshot, uri)
                     AutoBootstrapStore.stage(AutoStage.CONNECT, AutoStageState.DONE)
                     scheduleAutoSpeedRanking(token, snapshot, settings, systemDns)
+                    serviceScope.launch {
+                        autoBootstrapper.saveWorking(
+                            autoBootstrapper.healthy(snapshot).mapNotNull { entry ->
+                                autoBootstrapper.profileFor(entry.uri, snapshot, systemDns)?.let { entry.uri to it }
+                            },
+                        )
+                    }
                     return true
                 }
                 if (lastTry) autoBootstrapper.recordFailure(snapshot, uri)
@@ -2033,7 +2040,7 @@ class UacVpnService : VpnService() {
         networkWatchJob?.cancel()
         networkWatchJob = null
         if (statsJob?.isActive == true) {
-            runCatching { TrafficStatsStore.update(shownStats(), SystemClock.elapsedRealtime()) }
+            runCatching { TrafficStatsStore.update(activeStats(), SystemClock.elapsedRealtime()) }
         }
         statsJob?.cancel()
         statsJob = null
@@ -2067,10 +2074,6 @@ class UacVpnService : VpnService() {
             NetworkGuardStore.setBlocking(false)
         }
     }
-
-    /** Counters for the home card and usage totals. */
-    private fun shownStats(): TunStats =
-        if (!isProxyMode() && activeEngine.isXray) nativeTunEngine.displayStats() else activeStats()
 
     private fun activeStats(): TunStats = when {
         isProxyMode() -> TunStats.ZERO
@@ -2242,7 +2245,7 @@ class UacVpnService : VpnService() {
                 if (token != generation.get() || !resourcesActive) return@launch
                 val screenOnSeen = screenOnSignal
                 val screenOn = isScreenInteractive()
-                TrafficStatsStore.update(shownStats(), SystemClock.elapsedRealtime())
+                TrafficStatsStore.update(activeStats(), SystemClock.elapsedRealtime())
                 delayOrScreenOn(screenOnSeen, screenOn, statsWaitMs(screenOn, STATS_INTERVAL_MS, STATS_INTERVAL_SCREEN_OFF_MS))
             }
         }
