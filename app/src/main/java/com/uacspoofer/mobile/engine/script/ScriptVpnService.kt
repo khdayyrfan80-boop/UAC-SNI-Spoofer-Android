@@ -27,6 +27,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 
 enum class ScriptState { OFF, CONNECTING, ON, ERROR }
@@ -39,10 +40,22 @@ class ScriptVpnService : VpnService() {
     private val relay = SocksTunRelay()
     private var tun: ParcelFileDescriptor? = null
     private var proxy = 0L
+    private val sampler = Executors.newSingleThreadScheduledExecutor()
+
+    @Synchronized
+    private fun sampleUsage() {
+        if (proxy == 0L) return
+        runCatching { ScriptUsage.record(this, Native.statsJson(proxy)) }
+        if (tun != null) {
+            val stats = relay.stats()
+            ScriptUsage.bytes(down = stats.rxBytes, up = stats.txBytes)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         instance = this
+        sampler.scheduleWithFixedDelay({ sampleUsage() }, 1, 1, TimeUnit.SECONDS)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -73,6 +86,7 @@ class ScriptVpnService : VpnService() {
         val settings = ScriptStore.load(this)
         Native.setDataDir(dataDir(this).absolutePath)
         val socksPort = freePort()
+        ScriptUsage.newSession()
         proxy = Native.startProxy(settings.configJson(freePort(), socksPort))
         check(proxy != 0L) { "هسته روشن نشد. تنظیمات و لاگ را بررسی کن" }
         val builder = Builder()
@@ -109,6 +123,8 @@ class ScriptVpnService : VpnService() {
         runCatching { relay.stop() }
         runCatching { tun?.close() }
         tun = null
+        // Count the last calls before the core goes away.
+        sampleUsage()
         if (proxy != 0L) runCatching { Native.stopProxy(proxy) }
         proxy = 0L
     }
@@ -129,6 +145,7 @@ class ScriptVpnService : VpnService() {
         if (status.value.state != ScriptState.ERROR) status.value = ScriptStatus()
         if (instance === this) instance = null
         worker.shutdown()
+        sampler.shutdown()
         super.onDestroy()
     }
 
