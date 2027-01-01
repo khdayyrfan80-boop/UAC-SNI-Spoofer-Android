@@ -201,6 +201,20 @@ internal fun EngineSwitchRail(
                     onClick = { onSelect(mode) },
                 )
             }
+            // Script engine: its own screen, not an EngineMode.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            Box(
+                modifier = Modifier
+                    .size(width - pad * 2, small)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .clickable {
+                        context.startActivity(android.content.Intent(context, ScriptActivity::class.java))
+                    }
+                    .semantics { contentDescription = "Script engine" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("{ }", color = Color(0xFF8AB4FF), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }

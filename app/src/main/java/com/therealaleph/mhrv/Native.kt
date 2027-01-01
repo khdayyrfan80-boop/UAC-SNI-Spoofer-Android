@@ -16,5 +16,6 @@ object Native {
     external fun exportCa(destPath: String): Boolean
     external fun version(): String
     external fun drainLogs(): String
+    external fun testSni(googleIp: String, sni: String): String
     external fun statsJson(handle: Long): String
 }

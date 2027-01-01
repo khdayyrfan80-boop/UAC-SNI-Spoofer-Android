@@ -578,6 +578,7 @@ class UacVpnService : VpnService() {
     @Synchronized
     private fun requestConnect(persistent: Boolean = false, byUser: Boolean = false) {
         if (destroyed) return
+        com.uacspoofer.mobile.engine.script.ScriptVpnService.stopForOtherEngine()
         if (disconnectGate.queueConnect()) {
             if (byUser || queuedConnect?.byUser != true) queuedConnect = ConnectRetry.Start(persistent, byUser)
             AppLogRepository.info(LogSource.SERVICE, "Connect queued until the current disconnect finishes")
