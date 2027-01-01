@@ -319,7 +319,10 @@ private fun ScriptScreen() {
             text = {
                 Column {
                     OutlinedTextField(code, { code = it; wrong = false }, singleLine = true)
-                    if (wrong) Text("کد درست نیست")
+                    if (wrong) Text(
+                        if (ScriptStore.hasOfflineCode(context)) "کد با کد داخل این APK یکی نیست"
+                        else "این APK کد آفلاین ندارد",
+                    )
                 }
             },
             confirmButton = {

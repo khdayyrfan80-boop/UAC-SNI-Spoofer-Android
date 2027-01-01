@@ -132,8 +132,14 @@ object ScriptStore {
         return expected.isNotEmpty() && prefs(context).getString("unlock", null) == expected
     }
 
+    /** True when the build workflow put a code hash into this APK. */
+    fun hasOfflineCode(context: Context): Boolean = expectedHash(context).isNotEmpty()
+
     fun unlock(context: Context, code: String): Boolean {
-        val hash = MessageDigest.getInstance("SHA-256").digest(code.trim().toByteArray())
+        // Only letters and digits count, so dashes, spaces, letter case and the invisible direction
+        // marks that come with copying from Persian text cannot break the match. build.yml does the same.
+        val clean = code.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
+        val hash = MessageDigest.getInstance("SHA-256").digest(clean.toByteArray())
             .joinToString("") { "%02x".format(it) }
         if (hash != expectedHash(context)) return false
         prefs(context).edit().putString("unlock", hash).apply()
