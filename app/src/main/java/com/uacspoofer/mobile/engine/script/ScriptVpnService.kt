@@ -17,7 +17,7 @@ import com.therealaleph.mhrv.Native
 import com.uacspoofer.mobile.R
 import com.uacspoofer.mobile.engine.tor.TorTunRelayConfig
 import com.uacspoofer.mobile.settings.TunBackend
-import com.uacspoofer.mobile.ui.ScriptActivity
+import com.uacspoofer.mobile.ui.MainActivity
 import com.uacspoofer.mobile.vpn.AppRoutingMode
 import com.uacspoofer.mobile.vpn.AppRoutingPreferences
 import com.uacspoofer.mobile.vpn.SocksTunRelay
@@ -139,7 +139,7 @@ class ScriptVpnService : VpnService() {
             )
         }
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, ScriptActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_vpn)

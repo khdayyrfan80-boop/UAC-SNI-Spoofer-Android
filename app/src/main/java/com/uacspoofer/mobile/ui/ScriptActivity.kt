@@ -10,13 +10,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.Build
-import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -40,7 +38,6 @@ import com.therealaleph.mhrv.Native
 import com.uacspoofer.mobile.core.ConnectionState
 import com.uacspoofer.mobile.core.ConnectionStateStore
 import com.uacspoofer.mobile.engine.script.*
-import com.uacspoofer.mobile.ui.theme.UacSniSpooferTheme
 import java.io.File
 import java.net.InetAddress
 import kotlinx.coroutines.Dispatchers
@@ -49,18 +46,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-class ScriptActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent {
-            UacSniSpooferTheme {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Surface(Modifier.fillMaxSize(), color = Color(0xFF08111D), contentColor = Color.White) {
-                        ScriptScreen()
-                    }
-                }
-            }
-        }
+/** True while the Script engine is the one selected on the home screen's engine rail. */
+internal object ScriptSelection {
+    var selected by mutableStateOf(ScriptVpnService.status.value.state != ScriptState.OFF)
+}
+
+@Composable
+internal fun ScriptPanel() {
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalContentColor provides Color.White,
+    ) {
+        ScriptScreen()
     }
 }
 
@@ -150,18 +147,21 @@ private fun ScriptScreen() {
     }
 
     Column(
-        Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("موتور Script", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("موتور Script", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
             val badge = if (unlocked) Color(0xFF5EE6B0) else Color(0xFFFFB074)
             Text(
                 if (unlocked) "فعال" else "لایسنس لازم است",
                 color = badge,
                 fontSize = 12.sp,
-                modifier = Modifier.border(1.dp, badge.copy(alpha = 0.5f), CircleShape).padding(horizontal = 14.dp, vertical = 4.dp),
+                modifier = Modifier.padding(top = 6.dp).clip(CircleShape)
+                    .border(1.dp, badge.copy(alpha = 0.5f), CircleShape)
+                    .combinedClickable(onClick = {}, onLongClick = { if (!unlocked) codeDialog = true })
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
             )
         }
 
@@ -216,7 +216,7 @@ private fun ScriptScreen() {
             Box(
                 Modifier.size(44.dp).combinedClickable(onClick = {}, onLongClick = { codeDialog = true }),
                 contentAlignment = Alignment.Center,
-            ) { Text("•", color = Color.White.copy(alpha = 0.18f)) }
+            ) { Text("•", color = Color.White.copy(alpha = 0.35f)) }
         }
     }
 

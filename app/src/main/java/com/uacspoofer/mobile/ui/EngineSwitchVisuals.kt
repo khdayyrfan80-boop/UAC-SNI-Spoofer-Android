@@ -145,11 +145,12 @@ internal fun EngineSwitchRail(
     val big: Dp = if (tuned != null) neonDp(compact, 56f, 50f, tuned.railItemOn) else if (compact) 50.dp else 56.dp
     val gap = tuned?.railGap?.dp ?: 4.dp
     val pad = tuned?.railPad?.dp ?: 4.dp
-    val activeIndex = visibleModes.indexOf(active).coerceAtLeast(0)
+    val script = ScriptSelection.selected
+    val activeIndex = if (script) visibleModes.size else visibleModes.indexOf(active).coerceAtLeast(0)
     val spring = spring<Dp>(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
     val indicatorY by animateDpAsState((small + gap) * activeIndex, spring, label = "engine-indicator-y")
     val accent by animateColorAsState(
-        tuned?.railSelected ?: active.identityAccent(),
+        if (script) Color(0xFF5BB8FF) else tuned?.railSelected ?: active.identityAccent(),
         tween(320),
         label = "engine-indicator-color",
     )
@@ -193,27 +194,33 @@ internal fun EngineSwitchRail(
             visibleModes.forEach { mode ->
                 EngineSwitchItem(
                     mode = mode,
-                    selected = active == mode,
+                    selected = !script && active == mode,
                     spinning = pending == mode,
                     enabled = enabled,
                     width = width - pad * 2,
-                    height = if (active == mode) big else small,
-                    onClick = { onSelect(mode) },
+                    height = if (!script && active == mode) big else small,
+                    onClick = {
+                        if (script) {
+                            // Leaving Script: drop its tunnel before another engine takes over.
+                            com.uacspoofer.mobile.engine.script.ScriptVpnService.stopForOtherEngine()
+                            ScriptSelection.selected = false
+                        }
+                        onSelect(mode)
+                    },
                 )
             }
-            // Script engine: its own screen, not an EngineMode.
-            val context = androidx.compose.ui.platform.LocalContext.current
-            Box(
+            // Script engine: shown inside the home screen like the others, but not an EngineMode.
+            Column(
                 modifier = Modifier
-                    .size(width - pad * 2, small)
+                    .size(width - pad * 2, if (script) big else small)
                     .clip(RoundedCornerShape(percent = 50))
-                    .clickable {
-                        context.startActivity(android.content.Intent(context, ScriptActivity::class.java))
-                    }
+                    .clickable(enabled = enabled) { ScriptSelection.selected = true }
                     .semantics { contentDescription = "Script engine" },
-                contentAlignment = Alignment.Center,
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("{ }", color = Color(0xFF8AB4FF), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("{ }", color = if (script) Color.White else Color(0xFF8AB4FF), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                if (script) Text("Script", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

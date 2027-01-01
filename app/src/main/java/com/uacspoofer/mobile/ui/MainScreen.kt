@@ -573,7 +573,7 @@ fun MainScreen(
             }
             }
             // PoW, and Xray while connecting, report progress inside the home card.
-            if (selectedDestination == DrawerDestination.HOME && !engineMode.isPow &&
+            if (selectedDestination == DrawerDestination.HOME && !ScriptSelection.selected && !engineMode.isPow &&
                 !(engineMode.isXray && state == ConnectionState.CONNECTING)
             ) {
                 ConnectProgressOverlay(
@@ -1026,7 +1026,7 @@ private fun HomeScreenContent(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
-                AnimatedContent(
+                if (ScriptSelection.selected) ScriptPanel() else AnimatedContent(
                     targetState = engineMode,
                     modifier = if (scrolls) {
                         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(contentHeight + titleLift)

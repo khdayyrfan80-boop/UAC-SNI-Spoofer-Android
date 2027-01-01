@@ -73,11 +73,6 @@
             </intent-filter>
         </service>
 
-        <activity
-            android:name=".ui.ScriptActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
-
         <service
             android:name=".engine.script.ScriptVpnService"
             android:exported="false"
