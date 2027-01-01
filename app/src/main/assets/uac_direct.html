@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UAC Direct Gate</title>
+<style>
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b111b;color:#e6eef2;font:12px system-ui,sans-serif}
+  canvas{display:block;width:100%;height:100%}
+  html.app,html.app body{background:transparent}
+  html.app #panel{display:none}
+  #panel{position:fixed;left:8px;right:8px;bottom:8px;max-width:420px;margin:auto;background:#141a24;border:1px solid #ffffff1f;border-radius:14px;padding:10px;display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}
+  select,input{width:100%;accent-color:#fbbf24}
+  select{background:#0b111b;color:inherit;border:1px solid #ffffff33;border-radius:8px;padding:3px}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<div id="panel">
+  <label for="state">وضعیت</label>
+  <select id="state"><option value="connected">وصل</option><option value="connecting">در حال اتصال</option><option value="error">خطا</option><option value="paused">توقف موقت</option></select>
+  <label for="step">مرحله</label><input id="step" type="range" min="0" max="2" value="1">
+  <label for="mode">روش</label>
+  <select id="mode"><option value="warp">Direct</option><option value="sites">Direct to sites</option></select>
+  <label for="carrier">مسیر</label>
+  <select id="carrier"><option>H2</option><option>H3</option><option>C6</option></select>
+  <label for="exit">خروج</label>
+  <select id="exit"><option value="psiphon">Psiphon</option><option value="riseup">RiseupVPN</option><option value="vpngate">VPN Gate</option></select>
+  <label for="dl">دانلود</label><input id="dl" type="range" min="0" max="10000" value="2400">
+  <label for="ul">آپلود</label><input id="ul" type="range" min="0" max="10000" value="600">
+  <label for="ping">پینگ</label><input id="ping" type="range" min="15" max="600" value="115">
+</div>
+<script>
+(function () {
+  "use strict";
+  const GREEN=[52,211,153], BLUE=[96,190,255], VIOLET=[196,160,255], AMBER=[255,179,0], GREY=[125,138,152], RED=[248,113,113];
+  const EXITS={ psiphon:"Ψ", riseup:"R", vpngate:"G", auto:"…" };
+  // step (while connecting or failed): how many rings are already up. pingMs null: ping failed.
+  const target={ state:"connected", step:1, mode:"warp", carrier:"H2", exit:"psiphon", dns:true, moving:true, warpRing:"", exitRing:"", dnsRing:"",
+                 downloadBps:2400*1024, uploadBps:600*1024, pingMs:115 };
+  const now={ dl:0, ul:0, ping:115 };
+  // Accumulated phases: a change of speed never makes the picture jump.
+  let flow=0, upFlow=0, beat=0, swing=0, last=0, frame=0, yaw=-0.3, pitch=0.1;
+
+  const canvas=document.getElementById("c"), ctx=canvas.getContext("2d");
+  const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+  const rgba=(c,a)=>`rgba(${c[0]},${c[1]},${c[2]},${clamp(a,0,1)})`;
+  const level=bps=>bps<=1024?0:clamp(Math.log(bps/1024)/Math.log(4096),0,1);
+  let W=1,H=1,scale=1,cx=0,cy=0;
+
+  function resize(){
+    const dpr=Math.min(devicePixelRatio||1,2), app=document.documentElement.classList.contains("app");
+    W=Math.max(1,innerWidth); H=Math.max(1,innerHeight);
+    canvas.width=W*dpr; canvas.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+    const h=app?H:H*0.55;
+    scale=Math.min(W/500,h/330); cx=W/2; cy=app?H/2+8*scale:h/2+10*scale;
+    wake();
+  }
+
+  function project(x,y,z){
+    const x1=x*Math.cos(yaw)-z*Math.sin(yaw), z1=x*Math.sin(yaw)+z*Math.cos(yaw);
+    const y2=y*Math.cos(pitch)-z1*Math.sin(pitch), z2=y*Math.sin(pitch)+z1*Math.cos(pitch);
+    const k=520/(520+z2)*scale;
+    return { x:cx+x1*k, y:cy+y2*k };
+  }
+
+  // Neon without shadowBlur (too slow on phones): wide faint, medium, core, white centre.
+  function neon(points,color,width,alpha){
+    ctx.beginPath();
+    points.forEach((part)=>part.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)));
+    for(const [w,a,c] of [[3,0.12,color],[1.8,0.3,color],[1,1,color],[0.3,0.8,[255,255,255]]]){
+      ctx.strokeStyle=rgba(c,a*alpha); ctx.lineWidth=Math.max(0.6,width*w*scale); ctx.stroke();
+    }
+  }
+
+  // Half of a ring standing across the arrow; the back half is drawn before the shaft.
+  function ringHalf(x,radius,front){
+    const pts=[];
+    for(let i=0;i<=24;i++){
+      const a=(front?0:Math.PI)+i/24*Math.PI;
+      pts.push(project(x,Math.cos(a)*radius,-Math.sin(a)*radius*0.82));
+    }
+    return pts;
+  }
+
+  function rings(){
+    const sites=target.mode==="sites";
+    return [
+      { x:-85, r:74,  label:sites?"":target.carrier, color:BLUE, off:sites },
+      { x:30,  r:94,  label:sites?"":(EXITS[target.exit]||"…"), color:BLUE, off:sites },
+      { x:140, r:108, label:"DNS", color:VIOLET, off:!target.dns }
+    ];
+  }
+
+  function draw(){
+    const paused=target.state==="paused", connecting=target.state==="connecting", failed=target.state==="error";
+    const lost=!paused&&!connecting&&!failed&&target.pingMs===null;
+    const done=!connecting&&!failed;
+    const power=paused?0.75:lost?0.45:failed?0.9:clamp(1-(now.ping-100)/900,0.4,1);
+    const tint=c=>paused?AMBER:lost?GREY:c;
+    const list=rings(), real=list.filter(r=>!r.off), step=done?real.length:clamp(target.step,0,real.length-1);
+    const pulse=still||paused?0:Math.pow(0.5+0.5*Math.sin(beat),2);
+    ctx.clearRect(0,0,W,H);
+    ctx.lineCap="round"; ctx.lineJoin="round";
+
+    // The app states each ring itself; the test panel derives them from the step slider.
+    const given=[target.warpRing,target.exitRing,target.dnsRing];
+    const state=list.map((r,n)=>{
+      if(given[0]) return { ...r, mode:given[n]||"off", off:given[n]==="off" };
+      if(r.off) return { ...r, mode:"off" };
+      const i=real.findIndex(q=>q.x===r.x);
+      return { ...r, mode:i<step?"on":i===step?(failed?"fail":"busy"):"wait" };
+    });
+    const ring=(r,front)=>{
+      const radius=r.r*(r.mode==="on"?1+0.05*pulse:1), pts=[ringHalf(r.x,radius,front)];
+      if(r.mode==="on") neon(pts,tint(r.color),4.5+pulse,power);
+      else if(r.mode==="fail") neon(pts,RED,4.5,1);
+      else {
+        ctx.setLineDash([7*scale,9*scale]);
+        if(r.mode==="busy") ctx.lineDashOffset=-flow*160*scale;
+        ctx.beginPath(); pts[0].forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+        ctx.strokeStyle=rgba(r.color,r.mode==="busy"?0.9:0.18); ctx.lineWidth=4*scale; ctx.stroke();
+        ctx.setLineDash([]); ctx.lineDashOffset=0;
+      }
+    };
+
+    // The arrow stops just before the first ring that is not up yet.
+    // A connected tunnel goes all the way, even if an optional ring (exit) failed.
+    const blocked=done?null:state.find(r=>r.mode!=="on"&&r.mode!=="off");
+    const end=blocked?blocked.x:200;
+    const color=failed?RED:tint(GREEN);
+
+    // Far rings first, then the shaft, then the near halves.
+    state.slice().reverse().forEach(r=>ring(r,false));
+    neon([[project(-210,0,0),project(end,0,0)]],color,4.5,power);
+    neon([[project(-215,-26,0),project(-165,-26,0)],[project(-215,26,0),project(-165,26,0)]],color,4,power);
+    if(done) neon([[project(170,-34,0),project(214,0,0),project(170,34,0)]],color,6,power);
+    state.forEach(r=>ring(r,true));
+
+    // Light packets: green-white go out (download side), small ones come back (upload).
+    if(!paused&&!failed){
+      const count=1+Math.round(level(now.dl)*4);
+      for(let i=0;i<count;i++){
+        const u=(flow+i/count)%1, p=project(-210+u*(end+210),0,0);
+        ctx.beginPath(); ctx.arc(p.x,p.y,6*scale,0,Math.PI*2);
+        ctx.fillStyle=rgba([255,255,255],Math.sin(u*Math.PI)*power); ctx.fill();
+      }
+      if(done&&now.ul>1024){
+        const back=1+Math.round(level(now.ul)*3);
+        for(let i=0;i<back;i++){
+          const u=(upFlow+i/back)%1, p=project(200-u*410,12,0);
+          ctx.beginPath(); ctx.arc(p.x,p.y,3.5*scale,0,Math.PI*2);
+          ctx.fillStyle=rgba([255,238,88],Math.sin(u*Math.PI)*power); ctx.fill();
+        }
+      }
+    }
+
+    ctx.font=`700 ${Math.max(9,Math.round(22*scale))}px system-ui, sans-serif`;
+    ctx.textAlign="center"; ctx.textBaseline="bottom"; ctx.direction="ltr";
+    state.forEach(r=>{
+      if(!r.label||r.mode==="off") return;
+      const p=project(r.x,-r.r-12,0);
+      ctx.fillStyle=rgba(r.mode==="fail"?RED:[255,255,255],r.mode==="wait"?0.35:1);
+      ctx.fillText(r.label,p.x,p.y);
+    });
+  }
+
+  function render(time){
+    frame=0;
+    const dt=last?Math.min((time-last)/1000,0.1):0; last=time;
+    const animate=!still&&target.moving&&target.state!=="paused";
+    const k=animate?1-Math.exp(-dt*6):1;
+    now.dl+=(target.downloadBps-now.dl)*k;
+    now.ul+=(target.uploadBps-now.ul)*k;
+    if(target.pingMs!==null) now.ping+=(target.pingMs-now.ping)*k;
+    if(animate){
+      const speed=level(now.dl+now.ul);
+      flow=(flow+dt*(0.25+0.9*level(now.dl)))%1;
+      upFlow=(upFlow+dt*(0.2+0.8*level(now.ul)))%1;
+      beat+=dt*(3+5*speed);
+      swing+=dt*(0.6+0.5*speed);
+      // A gentle swing: the arrow keeps pointing forward.
+      yaw=-0.3+Math.sin(swing)*0.2;
+      pitch=0.1+Math.sin(swing*0.7)*0.07;
+    }
+    draw();
+    if(animate&&target.state!=="error") wake(); else last=0;
+  }
+  function wake(){ if(!frame&&!document.hidden) frame=requestAnimationFrame(render); }
+
+  // Single entry point for the app.
+  window.setDirect=function(next){
+    if(!next) return;
+    for(const key of Object.keys(target)){
+      const v=next[key];
+      if(v===undefined) continue;
+      if(key==="pingMs") target.pingMs=v===null?null:Math.max(1,Number(v)||1);
+      else if(key==="dns"||key==="moving") target[key]=Boolean(v);
+      else if(typeof target[key]==="number") target[key]=Math.max(0,Number(v)||0);
+      else target[key]=String(v);
+    }
+    wake();
+  };
+  window.setDirectMetrics=window.setDirect;
+
+  const $=id=>document.getElementById(id);
+  $("panel").addEventListener("input",()=>window.setDirect({
+    state:$("state").value, step:$("step").value, mode:$("mode").value, carrier:$("carrier").value, exit:$("exit").value,
+    downloadBps:$("dl").value*1024, uploadBps:$("ul").value*1024, pingMs:$("ping").value
+  }));
+
+  if(location.hash==="#app") document.documentElement.classList.add("app");
+  addEventListener("resize",resize,{passive:true});
+  document.addEventListener("visibilitychange",()=>{ last=0; wake(); });
+  resize();
+})();
+</script>
+</body>
+</html>
