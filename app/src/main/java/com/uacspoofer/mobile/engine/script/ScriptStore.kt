@@ -122,10 +122,13 @@ object ScriptStore {
         prefs(context).edit().putString("settings", o.toString()).apply()
     }
 
-    /** SHA-256 of the offline code, written into the APK by the build workflow. */
-    private fun expectedHash(context: Context): String = runCatching {
-        context.assets.open("script_code.sha256").bufferedReader().use { it.readText().trim().lowercase() }
-    }.getOrDefault("")
+    /**
+     * SHA-256 of the offline code (letters and digits only, upper case). Only the hash is kept here;
+     * the code is long and random, so it cannot be guessed from this. Change it to replace the code.
+     */
+    private const val CODE_HASH = "1d99bdcb696b7cb346ff296cbe1856b3052c6ade234b08bbba2fa96c5755863b"
+
+    private fun expectedHash(@Suppress("UNUSED_PARAMETER") context: Context): String = CODE_HASH
 
     fun isUnlocked(context: Context): Boolean {
         val expected = expectedHash(context)
