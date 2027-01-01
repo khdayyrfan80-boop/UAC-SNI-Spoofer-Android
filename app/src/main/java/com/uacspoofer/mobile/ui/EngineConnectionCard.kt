@@ -42,6 +42,7 @@ import com.uacspoofer.mobile.core.ConnectionState
 import com.uacspoofer.mobile.core.ConnectionStateStore
 import com.uacspoofer.mobile.engine.EngineMode
 import com.uacspoofer.mobile.engine.direct.DirectVerifyStore
+import com.uacspoofer.mobile.engine.direct.DirectEngineStore
 import com.uacspoofer.mobile.engine.pow.PowEngineSettings
 import com.uacspoofer.mobile.engine.pow.PowEngineStore
 import com.uacspoofer.mobile.engine.pow.PowLiveExit
@@ -189,7 +190,19 @@ internal fun EngineHomeCard(
         return
     }
 
+    if (engine.isDirect && state == ConnectionState.CONNECTING && !paused) {
+        DirectConnectingPanel(
+            motionEnabled = motionEnabled,
+            modifier = modifier
+                .background(Color(0xE60E1420), shape)
+                .border(1.5.dp, tone.copy(alpha = 0.8f), shape)
+                .padding(12.dp),
+        )
+        return
+    }
+
     if (!connected) {
+        val directStatus by DirectStatusStore.status.collectAsStateWithLifecycle()
         val building = tor && state == ConnectionState.CONNECTING
         val percent = torFlow.percent
         Row(frame, verticalAlignment = Alignment.CenterVertically) {
@@ -200,6 +213,8 @@ internal fun EngineHomeCard(
                         building -> "Connecting\u2026 $percent%"
                         // The top bar is gone for PoW, so a failure is reported here.
                         pow && state == ConnectionState.ERROR && powStatus.detail.isNotBlank() -> powStatus.detail
+                        engine.isDirect && state == ConnectionState.ERROR && directStatus.detail.isNotBlank() ->
+                            directStatus.detail
                         routeName != null -> "Last route: $routeName  $address"
                         else -> "Not connected"
                     },
@@ -323,6 +338,21 @@ internal fun EngineHomeCard(
                     moving = motionEnabled && !paused,
                     healthy = paused || ping != null || !pingTried,
                     modifier = Modifier.size(96.dp),
+                )
+            } else if (engine.isDirect) {
+                val directStore = remember(context) { DirectEngineStore.get(context) }
+                val directSettings by directStore.settings.collectAsStateWithLifecycle()
+                val rings = directRings(status, directSettings, connected = true)
+                DirectGateView(
+                    state = if (paused) "paused" else "connected",
+                    carrier = directCarrierLabel(laneId),
+                    exit = directSettings.exitProvider.id,
+                    rings = rings,
+                    downloadBps = traffic.downloadBytesPerSecond,
+                    uploadBps = traffic.uploadBytesPerSecond,
+                    pingMs = ping ?: if (pingTried) null else 450L,
+                    moving = motionEnabled,
+                    modifier = Modifier.size(width = 124.dp, height = 90.dp),
                 )
             } else if (pow) {
                 PowRingView(

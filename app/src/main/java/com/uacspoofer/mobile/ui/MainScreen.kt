@@ -572,8 +572,8 @@ fun MainScreen(
                     )
             }
             }
-            // PoW, and Xray while connecting, report progress inside the home card.
-            if (selectedDestination == DrawerDestination.HOME && !ScriptSelection.selected && !engineMode.isPow &&
+            // PoW, Direct, and Xray while connecting, report progress inside the home card.
+            if (selectedDestination == DrawerDestination.HOME && !engineMode.isPow && !engineMode.isDirect &&
                 !(engineMode.isXray && state == ConnectionState.CONNECTING)
             ) {
                 ConnectProgressOverlay(
@@ -1026,7 +1026,7 @@ private fun HomeScreenContent(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
-                if (ScriptSelection.selected) ScriptPanel() else AnimatedContent(
+                AnimatedContent(
                     targetState = engineMode,
                     modifier = if (scrolls) {
                         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(contentHeight + titleLift)
