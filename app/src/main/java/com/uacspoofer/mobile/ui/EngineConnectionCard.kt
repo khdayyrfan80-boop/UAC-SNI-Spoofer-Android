@@ -32,6 +32,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -173,8 +177,16 @@ internal fun EngineHomeCard(
     val torTransport = torFlow.stages[TorFlowStageId.CIRCUITS]?.facts
         ?.firstOrNull { it.first == "transport" }?.second?.let { TorTransport.fromId(it) }
 
+    // The connect button gets whatever height the card leaves. Without a limit a tall connecting card
+    // shrinks it to nothing (and closes the app on some phones), so the card scrolls instead.
+    val tallest = (LocalConfiguration.current.screenHeightDp * 0.36f).dp
+    val connectingScroll = rememberScrollState()
+
     if (xray && state == ConnectionState.CONNECTING && !paused) {
-        XrayConnectingCard(profile, motionEnabled, onLogClick, modifier)
+        XrayConnectingCard(
+            profile, motionEnabled, onLogClick,
+            modifier.heightIn(max = tallest).verticalScroll(connectingScroll),
+        )
         return
     }
 
@@ -183,8 +195,10 @@ internal fun EngineHomeCard(
             exit = powSettings.exitMode,
             motionEnabled = motionEnabled,
             modifier = modifier
+                .heightIn(max = tallest)
                 .background(Color(0xE60E1420), shape)
                 .border(1.5.dp, tone.copy(alpha = 0.8f), shape)
+                .verticalScroll(connectingScroll)
                 .padding(12.dp),
         )
         return
@@ -194,8 +208,10 @@ internal fun EngineHomeCard(
         DirectConnectingPanel(
             motionEnabled = motionEnabled,
             modifier = modifier
+                .heightIn(max = tallest)
                 .background(Color(0xE60E1420), shape)
                 .border(1.5.dp, tone.copy(alpha = 0.8f), shape)
+                .verticalScroll(connectingScroll)
                 .padding(12.dp),
         )
         return
