@@ -21,10 +21,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -50,7 +55,7 @@ class ScriptActivity : ComponentActivity() {
         setContent {
             UacSniSpooferTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Surface(Modifier.fillMaxSize(), color = Color(0xFF0B121B), contentColor = Color.White) {
+                    Surface(Modifier.fillMaxSize(), color = Color(0xFF08111D), contentColor = Color.White) {
                         ScriptScreen()
                     }
                 }
@@ -59,7 +64,7 @@ class ScriptActivity : ComponentActivity() {
     }
 }
 
-private val Accent = Color(0xFF8AB4FF)
+private val Accent = Color(0xFF5BB8FF)
 
 @Composable
 private fun ScriptScreen() {
@@ -72,7 +77,8 @@ private fun ScriptScreen() {
     var codeDialog by remember { mutableStateOf(false) }
     var advanced by remember { mutableStateOf(false) }
     var sniOpen by remember { mutableStateOf(false) }
-    var showKey by remember { mutableStateOf(false) }
+    var editIds by remember { mutableStateOf(false) }
+    var editKey by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var sniResults by remember { mutableStateOf(mapOf<String, String>()) }
     var logs by remember { mutableStateOf("") }
@@ -109,111 +115,161 @@ private fun ScriptScreen() {
         }
     }
 
-    Box(Modifier.fillMaxSize().systemBarsPadding()) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("موتور Script", fontSize = 22.sp, color = Accent)
-
-            OutlinedTextField(
-                value = settings.ids,
-                onValueChange = { update(settings.copy(ids = it)) },
-                label = { Text("Deployment ID (هر کدام در یک خط)") },
-                minLines = 1,
-                maxLines = 4,
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            val count = settings.scriptIds().size
-            if (count > 1) Text("$count اسکریپت شناسایی شد؛ خودکار بینشان جابه‌جا می‌شود", fontSize = 12.sp, color = Accent)
-            OutlinedTextField(
-                value = settings.authKey,
-                onValueChange = { update(settings.copy(authKey = it)) },
-                label = { Text("AUTH_KEY") },
-                singleLine = true,
-                enabled = !busy,
-                visualTransformation = if (showKey) androidx.compose.ui.text.input.VisualTransformation.None
-                else androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                trailingIcon = { TextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "پنهان" else "نمایش") } },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = { toggle() },
-                shape = androidx.compose.foundation.shape.CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (status.state == ScriptState.ON) Color(0xFF1F9D6A) else Color(0xFF1C4E8A),
-                ),
-                modifier = Modifier.size(150.dp),
-            ) {
-                Text(if (busy) "قطع" else if (unlocked) "اتصال" else "اتصال 🔒", fontSize = 20.sp)
-            }
-            val detail = message.ifEmpty { status.detail }
-            if (detail.isNotEmpty()) Text(detail, fontSize = 13.sp)
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    enabled = !testing && count > 0 && settings.authKey.isNotBlank(),
-                    onClick = {
-                        testing = true
-                        message = "در حال تست…"
-                        scope.launch {
-                            val snapshot = settings
-                            val results = withContext(Dispatchers.IO) {
-                                snapshot.scriptIds().mapIndexed { i, id ->
-                                    "اسکریپت ${i + 1}: " + ScriptVpnService.testScript(context, snapshot, id)
-                                }
-                            }
-                            message = results.joinToString("\n")
-                            testing = false
-                        }
-                    },
-                ) { Text("تست اسکریپت‌ها") }
-                TextButton(onClick = { sniOpen = !sniOpen }) { Text("SNI Pool") }
-                TextButton(onClick = { advanced = !advanced }) { Text("تنظیمات") }
-            }
-
-            if (sniOpen) {
-                TextButton(
-                    enabled = !testing,
-                    onClick = {
-                        testing = true
-                        scope.launch {
-                            (SCRIPT_SNI_POOL + settings.customSni.split(Regex("[\\s,]+")).filter { it.isNotBlank() })
-                                .forEach { host ->
-                                    sniResults = sniResults + (host to "…")
-                                    val result = withContext(Dispatchers.IO) {
-                                        runCatching {
-                                            val o = JSONObject(Native.testSni(settings.googleIp, host))
-                                            if (o.optBoolean("ok")) "✅ ${o.optInt("latencyMs")}ms" else "❌"
-                                        }.getOrDefault("❌")
-                                    }
-                                    sniResults = sniResults + (host to result)
-                                }
-                            testing = false
-                        }
-                    },
-                ) { Text("تست همه SNIها") }
-                SCRIPT_SNI_POOL.forEach { host ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = host in settings.sni,
-                            onCheckedChange = { on ->
-                                update(settings.copy(sni = if (on) settings.sni + host else settings.sni - host))
-                            },
-                        )
-                        Text(host, Modifier.weight(1f), fontSize = 13.sp)
-                        Text(sniResults[host].orEmpty(), fontSize = 12.sp)
-                    }
+    fun testAll() {
+        testing = true
+        message = "در حال تست…"
+        scope.launch {
+            val snapshot = settings
+            val results = withContext(Dispatchers.IO) {
+                snapshot.scriptIds().mapIndexed { i, id ->
+                    "اسکریپت ${i + 1}: " + ScriptVpnService.testScript(context, snapshot, id)
                 }
-                Field("SNI دلخواه", settings.customSni) { update(settings.copy(customSni = it)) }
-                sniResults.filterKeys { it !in SCRIPT_SNI_POOL }.forEach { (h, r) -> Text("$h  $r", fontSize = 12.sp) }
             }
+            message = results.joinToString("\n")
+            testing = false
+        }
+    }
 
-            if (advanced) {
+    fun installCertificate() {
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) { runCatching { saveCertificate(context) }.getOrNull() }
+            if (saved == null) {
+                message = "ساخت گواهی ناموفق بود"
+            } else {
+                message = "گواهی در $saved ذخیره شد.\nتنظیمات ← امنیت ← نصب گواهی CA ← همین فایل"
+                runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+            }
+        }
+    }
+
+    val count = settings.scriptIds().size
+    val ring = when (status.state) {
+        ScriptState.ON -> Color(0xFF5EE6B0)
+        ScriptState.ERROR -> Color(0xFFFF7B7B)
+        else -> Accent
+    }
+
+    Column(
+        Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("موتور Script", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            val badge = if (unlocked) Color(0xFF5EE6B0) else Color(0xFFFFB074)
+            Text(
+                if (unlocked) "فعال" else "لایسنس لازم است",
+                color = badge,
+                fontSize = 12.sp,
+                modifier = Modifier.border(1.dp, badge.copy(alpha = 0.5f), CircleShape).padding(horizontal = 14.dp, vertical = 4.dp),
+            )
+        }
+
+        Box(
+            Modifier.padding(top = 20.dp).size(244.dp).border(2.dp, ring.copy(alpha = 0.35f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.size(204.dp).clip(CircleShape).background(Color(0xFF101B29))
+                    .border(4.dp, ring, CircleShape).clickable { toggle() },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (status.state == ScriptState.CONNECTING) {
+                    CircularProgressIndicator(Modifier.size(180.dp), color = ring, strokeWidth = 3.dp)
+                }
+                Text(if (busy) "DISCONNECT" else "CONNECT", color = ring, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+        Text(
+            when (status.state) {
+                ScriptState.ON -> "متصل"
+                ScriptState.CONNECTING -> "در حال اتصال…"
+                ScriptState.ERROR -> "اتصال ناموفق"
+                ScriptState.OFF -> "قطع است"
+            },
+            color = ring,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val detail = message.ifEmpty { if (status.state == ScriptState.ERROR) status.detail else "" }
+        if (detail.isNotEmpty()) Text(detail, fontSize = 13.sp, textAlign = TextAlign.Center)
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill("تست", enabled = !testing && count > 0 && settings.authKey.isNotBlank()) { testAll() }
+            Pill("SNI Pool") { sniOpen = true }
+            Pill("تنظیمات") { advanced = true }
+        }
+
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFF0E1825))
+                .border(1.dp, Color(0xFF27425F), RoundedCornerShape(22.dp)).padding(horizontal = 16.dp),
+        ) {
+            InfoRow("Deployment ID", if (count == 0) "وارد کن" else "$count اسکریپت", !busy) { editIds = true }
+            HorizontalDivider(color = Color(0xFF1C2C40))
+            InfoRow("AUTH_KEY", if (settings.authKey.isBlank()) "وارد کن" else "••••••••", !busy) { editKey = true }
+        }
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { installCertificate() }) { Text("نصب گواهی", color = Accent, fontSize = 13.sp) }
+            Spacer(Modifier.weight(1f))
+            // Hidden entry: press and hold the faint dot.
+            Box(
+                Modifier.size(44.dp).combinedClickable(onClick = {}, onLongClick = { codeDialog = true }),
+                contentAlignment = Alignment.Center,
+            ) { Text("•", color = Color.White.copy(alpha = 0.18f)) }
+        }
+    }
+
+    if (editIds) {
+        EditDialog("Deployment ID (هر کدام در یک خط)", settings.ids, false, { editIds = false }) {
+            update(settings.copy(ids = it))
+        }
+    }
+    if (editKey) {
+        EditDialog("AUTH_KEY", settings.authKey, true, { editKey = false }) { update(settings.copy(authKey = it)) }
+    }
+
+    if (sniOpen) {
+        Sheet({ sniOpen = false }) {
+            OutlinedButton(
+                enabled = !testing,
+                onClick = {
+                    testing = true
+                    scope.launch {
+                        (SCRIPT_SNI_POOL + settings.customSni.split(Regex("[\\s,]+")).filter { it.isNotBlank() })
+                            .forEach { host ->
+                                sniResults = sniResults + (host to "…")
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val o = JSONObject(Native.testSni(settings.googleIp, host))
+                                        if (o.optBoolean("ok")) "✅ ${o.optInt("latencyMs")}ms" else "❌"
+                                    }.getOrDefault("❌")
+                                }
+                                sniResults = sniResults + (host to result)
+                            }
+                        testing = false
+                    }
+                },
+            ) { Text("تست همه SNIها") }
+            SCRIPT_SNI_POOL.forEach { host ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = host in settings.sni,
+                        onCheckedChange = { on ->
+                            update(settings.copy(sni = if (on) settings.sni + host else settings.sni - host))
+                        },
+                    )
+                    Text(host, Modifier.weight(1f), fontSize = 13.sp)
+                    Text(sniResults[host].orEmpty(), fontSize = 12.sp)
+                }
+            }
+            Field("SNI دلخواه", settings.customSni) { update(settings.copy(customSni = it)) }
+            sniResults.filterKeys { it !in SCRIPT_SNI_POOL }.forEach { (h, r) -> Text("$h  $r", fontSize = 12.sp) }
+        }
+    }
+
+    if (advanced) {
+        Sheet({ advanced = false }) {
                 Text("تغییرات بعد از قطع و وصل اعمال می‌شوند", fontSize = 12.sp)
                 Choice("حالت", listOf("apps_script" to "Apps Script", "full" to "Full (VPS)", "direct" to "Direct"), settings.mode) {
                     update(settings.copy(mode = it))
@@ -251,31 +307,7 @@ private fun ScriptScreen() {
                 Toggle("Block DoH", settings.blockDoh) { update(settings.copy(blockDoh = it)) }
                 Toggle("YouTube via relay", settings.youtubeViaRelay) { update(settings.copy(youtubeViaRelay = it)) }
                 if (logs.isNotBlank()) Text(logs.trim(), fontSize = 10.sp)
-            }
-            Spacer(Modifier.height(72.dp))
         }
-
-        TextButton(
-            onClick = {
-                scope.launch {
-                    val saved = withContext(Dispatchers.IO) { runCatching { saveCertificate(context) }.getOrNull() }
-                    if (saved == null) {
-                        message = "ساخت گواهی ناموفق بود"
-                    } else {
-                        message = "گواهی در $saved ذخیره شد.\nتنظیمات ← امنیت ← نصب گواهی CA ← همین فایل"
-                        runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
-                    }
-                }
-            },
-            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
-        ) { Text("نصب گواهی", fontSize = 12.sp) }
-
-        // Hidden entry: press and hold the faint dot.
-        Box(
-            Modifier.align(Alignment.BottomEnd).padding(8.dp).size(44.dp)
-                .combinedClickable(onClick = {}, onLongClick = { codeDialog = true }),
-            contentAlignment = Alignment.Center,
-        ) { Text("•", color = Color.White.copy(alpha = 0.18f)) }
     }
 
     if (codeDialog) {
@@ -301,6 +333,61 @@ private fun ScriptScreen() {
                     }
                 }) { Text("تأیید") }
             },
+        )
+    }
+}
+
+@Composable
+private fun Pill(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, enabled = enabled, border = BorderStroke(1.dp, Color(0xFF27425F))) {
+        Text(text, color = if (enabled) Color.White else Color.White.copy(alpha = 0.35f))
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f))
+        Text("$value  ‹", color = Color(0xFF93A6BC), fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun EditDialog(title: String, initial: String, secret: Boolean, onClose: () -> Unit, onSave: (String) -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    var visible by remember { mutableStateOf(!secret) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(title, fontSize = 16.sp) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = secret,
+                    minLines = if (secret) 1 else 3,
+                    visualTransformation = if (visible) androidx.compose.ui.text.input.VisualTransformation.None
+                    else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (secret) TextButton(onClick = { visible = !visible }) { Text(if (visible) "پنهان" else "نمایش") }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(text); onClose() }) { Text("ذخیره") } },
+        dismissButton = { TextButton(onClick = onClose) { Text("لغو") } },
+    )
+}
+
+@Composable
+private fun Sheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            content = content,
         )
     }
 }
